@@ -1,0 +1,8 @@
+# Build artifacts and large binary datasets (re-downloaded by the benchmark scripts)
+__pycache__/
+*.pyc
+src/accel/*.so
+data/mnist.npz
+data/fashion/
+data/cifar-10-python.tar.gz
+data/cifar-10-batches-py/

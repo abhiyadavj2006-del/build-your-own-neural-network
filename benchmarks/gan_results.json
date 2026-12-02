@@ -1,0 +1,65 @@
+{
+  "model": "vanilla GAN (Goodfellow et al., 2014)",
+  "dataset": "MNIST",
+  "source_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+  "source_file": "data/mnist.npz",
+  "full_dataset": {
+    "train": 60000,
+    "test": 10000,
+    "image_size": "28x28"
+  },
+  "seed": 42,
+  "architecture": {
+    "generator": [
+      100,
+      256,
+      784
+    ],
+    "generator_activations": [
+      "leaky_relu(0.2)",
+      "tanh"
+    ],
+    "discriminator": [
+      784,
+      256,
+      1
+    ],
+    "discriminator_activations": [
+      "leaky_relu(0.2)",
+      "sigmoid"
+    ],
+    "loss": "binary cross-entropy",
+    "optimizer": "Adam lr=2e-4 (one per network)"
+  },
+  "train_subset": 300,
+  "epochs": 2,
+  "batch_size": 32,
+  "learning_rate": 0.0002,
+  "latent_dim": 100,
+  "hidden_dim": 256,
+  "preprocessing": "pixels scaled to [-1, 1] (tanh range)",
+  "generator_parameters": 227344,
+  "discriminator_parameters": 201217,
+  "total_parameters": 428561,
+  "d_losses_per_epoch": [
+    0.540280475252455,
+    0.5363703376380982
+  ],
+  "g_losses_per_epoch": [
+    0.5714104498815116,
+    0.5195427107636345
+  ],
+  "final_d_loss": 0.5363703376380982,
+  "final_g_loss": 0.5195427107636345,
+  "discriminator_mean_p_real_on_real": 0.9992299535428301,
+  "discriminator_mean_p_real_on_generated": 0.6175867947427172,
+  "fraction_generated_called_real": 0.975,
+  "fraction_real_called_real": 1.0,
+  "eval_n": 200,
+  "training_time_seconds": 475.08,
+  "total_time_seconds": 509.61,
+  "ms_per_sample": 791.8,
+  "samples_file": "examples/gan_samples.txt",
+  "samples_note": "ASCII-art rendering of real generator outputs; no PNG produced. Short run on a small subset, so samples are expected to be blurry blobs.",
+  "scale_note": "Subset kept small on purpose: pure-Python GAN training costs ~2.7M multiply-adds per sample (~0.5 s/sample measured on this shared machine), so 2,000 images x 3 epochs would take ~1 hour."
+}

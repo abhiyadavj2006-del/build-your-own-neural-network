@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tiny Shakespeare GPT — from scratch</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: Georgia, 'Times New Roman', serif; max-width: 720px;
+         margin: 2em auto; padding: 0 1em; line-height: 1.5; }
+  h1 { font-size: 1.6em; margin-bottom: 0.2em; }
+  .sub { color: #888; margin-top: 0; }
+  label { display: block; margin: 0.7em 0 0.2em; font-weight: bold; }
+  textarea, input[type=number] { width: 100%; box-sizing: border-box;
+    font-family: ui-monospace, Menlo, monospace; font-size: 1em;
+    padding: 0.4em; }
+  .row { display: flex; gap: 1em; }
+  .row > div { flex: 1; }
+  button { margin-top: 1em; padding: 0.6em 1.4em; font-size: 1em;
+           cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  #out { white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace;
+         border: 1px solid #888; padding: 1em; min-height: 12em;
+         margin-top: 1em; }
+  #status { color: #888; }
+  code { font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>Tiny Shakespeare GPT</h1>
+<p class="sub">A character-level GPT trained from scratch in pure Python
+(no numpy, no torch) on a Tiny Shakespeare excerpt — now running
+entirely in your browser. The same weights, the same maths:
+embedding + 2 causal transformer blocks + language-model head.</p>
+
+<p id="status">Loading weights…</p>
+
+<label for="prompt">Prompt</label>
+<textarea id="prompt" rows="2">First Citizen:
+</textarea>
+
+<div class="row">
+  <div>
+    <label for="nchars">Characters to generate</label>
+    <input type="number" id="nchars" value="200" min="1" max="1000">
+  </div>
+  <div>
+    <label for="temp">Temperature (0 = greedy)</label>
+    <input type="number" id="temp" value="0.8" min="0" max="2" step="0.1">
+  </div>
+  <div>
+    <label for="topk">Top-k (0 = off)</label>
+    <input type="number" id="topk" value="40" min="0" max="61" step="1">
+  </div>
+</div>
+
+<button id="go" disabled>Generate</button>
+<button id="greedy">Greedy sample</button>
+
+<pre id="out"></pre>
+
+<p class="sub">Model: <span id="info"></span><br>
+Weights: <code>gpt_weights.js</code> (exported from the trained Python
+model, <code>data/gpt_model.json</code>). Forward pass:
+<code>gpt.js</code> — plain JavaScript, verified against the Python
+model with node (logits match to ~2e-15, greedy generation identical).</p>
+<code>python3 benchmarks/run_gpt.py</code>; results in
+<code>benchmarks/gpt_results.json</code>.</p>
+
+<script src="gpt_weights.js"></script>
+<script src="gpt.js"></script>
+<script>
+(function () {
+  var status = document.getElementById('status');
+  var go = document.getElementById('go');
+  var greedyBtn = document.getElementById('greedy');
+  var out = document.getElementById('out');
+  var model;
+  try {
+    model = new GPTJS.GPT(GPT_WEIGHTS, GPT_CHARS);
+    var cfg = GPT_WEIGHTS.config;
+    // num_parameters is recorded at export time (see export step).
+    var params = GPT_WEIGHTS.num_parameters;
+    document.getElementById('info').textContent =
+      cfg.n_layer + ' layers, d=' + cfg.n_embd + ', ' + cfg.n_head +
+      ' heads, block ' + cfg.block_size + ', vocab ' + model.vocabSize +
+      ', ' + params.toLocaleString() + ' parameters';
+    status.textContent = 'Ready — model loaded in your browser.';
+    go.disabled = false;
+  } catch (e) {
+    status.textContent = 'Could not load the model: ' + e.message;
+    return;
+  }
+
+  function generate(temp, topK) {
+    var prompt = document.getElementById('prompt').value;
+    var n = parseInt(document.getElementById('nchars').value, 10) || 200;
+    var t0 = performance.now();
+    go.disabled = true;
+    greedyBtn.disabled = true;
+    status.textContent = 'Generating…';
+    // Let the UI update before the (synchronous, ~1s) generation.
+    setTimeout(function () {
+      try {
+        var ids = model.generate(model.encode(prompt), n,
+          { temperature: temp, topK: topK || null, context: 32 });
+        out.textContent = model.decode(ids);
+        var secs = ((performance.now() - t0) / 1000).toFixed(1);
+        status.textContent = 'Done in ' + secs + 's (' + n + ' chars).';
+      } catch (e) {
+        status.textContent = 'Error: ' + e.message;
+      }
+      go.disabled = false;
+      greedyBtn.disabled = false;
+    }, 30);
+  }
+
+  go.addEventListener('click', function () {
+    var temp = parseFloat(document.getElementById('temp').value);
+    var topK = parseInt(document.getElementById('topk').value, 10);
+    generate(temp, topK);
+  });
+  greedyBtn.addEventListener('click', function () { generate(0, null); });
+})();
+</script>
+</body>
+</html>

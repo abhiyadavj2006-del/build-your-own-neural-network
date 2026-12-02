@@ -24,13 +24,16 @@ What it does
 
 Deterministic: fixed seed (42) everywhere; the seed is printed.
 
-Default config (kept small because pure-Python convolution is slow):
-  2,000 train / 500 test, 4 epochs, Adam lr 0.003, batch size 32.
+Default config: the FULL dataset — 60,000 train / 10,000 test,
+4 epochs, Adam lr 0.003, batch size 32. Pure-Python convolution is
+slow; a full run takes roughly 40 minutes. Use --train-n / --test-n
+for a smaller run.
 
 Baseline to beat (benchmarks/mnist_results.json, MLP 196->64->10):
-  5,000 train / 1,000 test, 5 epochs, test accuracy 91.90% in ~107 s.
-The CNN trains on FEWER samples (2,000 vs 5,000), so a fair comparison
-has to note the sample gap as well as the architecture gap.
+  FULL dataset, 60,000 train / 10,000 test, 5 epochs, SGD lr 0.1:
+  test accuracy 96.31% (9,631/10,000) in 1935 s. The CNN trains on the
+  SAME full dataset and is evaluated on the SAME 10,000 test images,
+  so the comparison is paired and fair.
 """
 
 import argparse
@@ -62,7 +65,7 @@ MODEL_JSON = os.path.join(DATA_DIR, "cnn_model.json")
 RESULTS_JSON = os.path.join(BENCH_DIR, "cnn_results.json")
 
 SEED = 42
-DEFAULTS = dict(train_n=2000, test_n=500, epochs=4, lr=0.003,
+DEFAULTS = dict(train_n=60000, test_n=10000, epochs=4, lr=0.003,
                 batch_size=32, conv_filters=8, hidden=64)
 
 
@@ -492,10 +495,10 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
         "training_time_seconds": round(train_time, 2),
         "evaluation_time_seconds": round(eval_time, 2),
         "model_file": "data/cnn_model.json",
-        "mlp_baseline_test_accuracy": 0.919,
-        "mlp_baseline": ("MLP 196->64->10, 5,000 train / 1,000 test, "
-                         "5 epochs, SGD lr 0.1: test 91.90% in ~107 s "
-                         "(benchmarks/mnist_results.json)"),
+        "mlp_baseline_test_accuracy": 0.9631,
+        "mlp_baseline": ("MLP 196->64->10, FULL dataset, 60,000 train / "
+                         "10,000 test, 5 epochs, SGD lr 0.1: test 96.31% "
+                         "in 1935 s (benchmarks/mnist_results.json)"),
     }
     with open(RESULTS_JSON, "w") as f:
         json.dump(results, f, indent=2)
@@ -505,8 +508,8 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
     print(f"RESULT  CNN test accuracy: {test_acc * 100:.2f}% "
           f"({test_correct}/{len(yte)})  |  train: {train_acc * 100:.2f}%  "
           f"|  {train_time:.0f}s training")
-    print(f"        MLP baseline test: 91.90%  "
-          f"(delta {test_acc * 100 - 91.90:+.2f} pp)")
+    print(f"        MLP baseline test: 96.31%  "
+          f"(delta {test_acc * 100 - 96.31:+.2f} pp)")
     print("=" * 64)
     return results
 

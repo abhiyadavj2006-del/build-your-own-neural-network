@@ -23,8 +23,9 @@ What it does
 
 Deterministic: fixed seed (42) everywhere; the seed is printed.
 
-Default config (chosen so pure-Python training finishes in minutes):
-  5,000 train / 1,000 test, 5 epochs, lr 0.1, batch size 32.
+Default config: the FULL dataset — 60,000 train / 10,000 test,
+5 epochs, lr 0.1, batch size 32. Pure-Python training takes roughly
+25 minutes; use --train-n / --test-n for a smaller run.
 """
 
 import argparse
@@ -53,7 +54,7 @@ MODEL_JSON = os.path.join(DATA_DIR, "mnist_model.json")
 RESULTS_JSON = os.path.join(BENCH_DIR, "mnist_results.json")
 
 SEED = 42
-DEFAULTS = dict(train_n=5000, test_n=1000, epochs=5, lr=0.1,
+DEFAULTS = dict(train_n=60000, test_n=10000, epochs=5, lr=0.1,
                 batch_size=32, hidden=64)
 
 

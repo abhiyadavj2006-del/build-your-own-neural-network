@@ -1,0 +1,66 @@
+{
+  "task": "Adam vs AdamW vs Muon (bowl + XOR)",
+  "bowl": {
+    "start_loss": 409.0,
+    "target": 0.0001,
+    "cap_steps": 2000,
+    "results": {
+      "SGD lr=0.005": {
+        "steps_to_target": 568,
+        "loss_after_300_steps": 0.021645083621799798
+      },
+      "Adam lr=0.1": {
+        "steps_to_target": 82,
+        "loss_after_300_steps": 3.1134811965508407e-12
+      },
+      "AdamW lr=0.1 wd=0.01": {
+        "steps_to_target": null,
+        "loss_after_300_steps": 0.0036708770931422772
+      },
+      "AdamW lr=0.1 wd=0.1": {
+        "steps_to_target": null,
+        "loss_after_300_steps": 0.38485066600241696
+      },
+      "Muon lr=0.02": {
+        "steps_to_target": 884,
+        "loss_after_300_steps": 17.93900863196313
+      },
+      "Muon lr=0.05": {
+        "steps_to_target": 380,
+        "loss_after_300_steps": 1.2989452543314506
+      },
+      "Muon lr=0.1": {
+        "steps_to_target": null,
+        "loss_after_300_steps": 0.020866085090155518
+      }
+    }
+  },
+  "xor": {
+    "target_loss": 0.02,
+    "cap_epochs": 2000,
+    "results": {
+      "Adam lr=0.05": {
+        "epochs_to_target": 300,
+        "final_loss": 0.019999414821510932,
+        "accuracy": 1.0
+      },
+      "AdamW lr=0.05 wd=0.01": {
+        "epochs_to_target": 314,
+        "final_loss": 0.019997457560892117,
+        "accuracy": 1.0
+      },
+      "Muon lr=0.05": {
+        "epochs_to_target": 885,
+        "final_loss": 0.019910567801938287,
+        "accuracy": 1.0
+      },
+      "Muon lr=0.1": {
+        "epochs_to_target": 454,
+        "final_loss": 0.019848687215448076,
+        "accuracy": 1.0
+      }
+    }
+  },
+  "runtime_seconds": 2.5,
+  "note": "Muon does not beat Adam on these toy tasks: on the bowl its fixed-size update orbits the minimum (lr=0.1 plateaus at loss ~0.02, never reaches 1e-4; lr=0.02 needs 884 steps vs Adam's 82), and on XOR it needs 885 epochs vs Adam's 300. Use an LR schedule to decay lr if an exact minimum is needed."
+}

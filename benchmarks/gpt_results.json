@@ -1,0 +1,69 @@
+{
+  "model": "char GPT (2-layer transformer, from scratch, pure Python)",
+  "corpus": "data/tiny_shakespeare.txt (Tiny Shakespeare excerpt, public domain, via https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt)",
+  "chars": 159991,
+  "tokens": 159991,
+  "vocab_size": 61,
+  "train_tokens": 143991,
+  "val_tokens": 16000,
+  "config": {
+    "n_layer": 2,
+    "n_embd": 64,
+    "n_head": 4,
+    "block_size": 64,
+    "d_ff": 256,
+    "steps": 30,
+    "batch_size": 4,
+    "lr": 0.004,
+    "clip": 1.0,
+    "seed": 42,
+    "val_batches": 8
+  },
+  "seed": 42,
+  "parameters": 107453,
+  "train_loss_initial": 4.529402855510331,
+  "train_loss_final": 3.3435620164404636,
+  "train_losses": [
+    4.529402855510331,
+    3.39290136735192,
+    3.474401363539578,
+    3.5519544014155624,
+    3.292117828262095,
+    3.317349411127673,
+    3.3435620164404636
+  ],
+  "train_steps_logged": [
+    1,
+    5,
+    10,
+    15,
+    20,
+    25,
+    30
+  ],
+  "val_loss_initial": 4.6256137089729945,
+  "val_loss_final": 3.221511540364358,
+  "val_batches": 8,
+  "train_wall_seconds": 852.8,
+  "total_wall_seconds": 1080.9,
+  "samples": [
+    {
+      "prompt": "First Citizen:\n",
+      "text": "First Citizen:\nue\nttin o \npall   \neu gei iIhmea,tee\ne\n ea i h tot a Ir  t r baareoerseorS  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "ROMEO:\n",
+      "text": "ROMEO:\nue\nttin o \npalk   \neu gei iIhmea,tee\ne\n ea i h tot a Ir  t r baareoerseorS  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "To be, or not to be",
+      "text": "To be, or not to beue\nttin o,\npall   \neu gei iIhmea,tee\ne\n ea i h tot a Ir  t r baareoerseorS  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    }
+  ]
+}

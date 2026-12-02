@@ -466,3 +466,331 @@ class EarlyStopping:
         self.stopped_epoch = None
         self.should_stop = False
         self._bad_epochs = 0
+
+
+# ---------------------------------------------------------------------------
+# AdamW and Muon -- appended 2026-12-02 (workstream 5)
+#
+# NOTE: the module docstring at the top of this file predates these two
+# optimisers and does not list them; see the class docstrings below.
+# ---------------------------------------------------------------------------
+
+__all__ += ["AdamW", "Muon", "newton_schulz_orthogonalize"]
+
+
+class AdamW:
+    """AdamW (Loshchilov & Hutter, 2017): Adam with *decoupled* weight decay.
+
+    Identical to :class:`Adam` except for one line: the weight decay is
+    applied to the parameters themselves, not folded into the gradient::
+
+        W -= lr * weight_decay * W          # decoupled decay, first
+        W -= lr * m_hat / (sqrt(v_hat) + eps)   # then the Adam step
+
+    Folding decay into the gradient (the classic "L2 regularisation"
+    way) makes the decay get rescaled by ``1 / sqrt(v_hat)`` -- weights
+    with large gradients get decayed less, which is not what "decay"
+    means. Decoupled decay shrinks every weight by the same factor
+    ``(1 - lr * weight_decay)`` per step, whatever its gradient is.
+
+    With ``weight_decay=0`` this is exactly Adam: same moments, same
+    update, same trajectory. Biases are never decayed (standard
+    practice: decay applies to weights only).
+    """
+
+    def __init__(self, lr=0.001, beta1=0.9, beta2=0.999, eps=1e-8,
+                 weight_decay=0.01):
+        if not 0.0 <= beta1 < 1.0:
+            raise ValueError(f"beta1 must be in [0, 1), got {beta1}")
+        if not 0.0 <= beta2 < 1.0:
+            raise ValueError(f"beta2 must be in [0, 1), got {beta2}")
+        if weight_decay < 0.0:
+            raise ValueError(
+                f"weight_decay must be >= 0, got {weight_decay}")
+        self.lr = lr
+        self.beta1 = beta1
+        self.beta2 = beta2
+        self.eps = eps
+        self.weight_decay = weight_decay
+        self.t = 0                       # number of steps taken
+        self._state = {}                 # id(layer) -> (m_w, v_w, m_b, v_b)
+
+    def _state_for(self, layer):
+        key = id(layer)
+        state = self._state.get(key)
+        if state is None or _shape(state[0]) != _shape(layer.W):
+            state = (_zeros_like(layer.W), _zeros_like(layer.W),
+                     _zeros_like_vec(layer.b), _zeros_like_vec(layer.b))
+            self._state[key] = state
+        return state
+
+    def step(self, layers, lr=None):
+        """Apply one AdamW update to every trainable layer in ``layers``."""
+        lr = self.lr if lr is None else lr
+        self.t += 1
+        bc1 = 1.0 - self.beta1 ** self.t   # bias-correction denominators
+        bc2 = 1.0 - self.beta2 ** self.t
+        b1, b2, eps, wd = self.beta1, self.beta2, self.eps, self.weight_decay
+        for layer in layers:
+            if not _is_trainable(layer):
+                continue
+            m_w, v_w, m_b, v_b = self._state_for(layer)
+            gw, gb = _grad_w(layer), _grad_b(layer)
+            # Decoupled decay: shrink the weights directly, before the
+            # adaptive step. Biases are left alone.
+            if wd != 0.0:
+                layer.W = _map_scalar(layer.W, lambda w: w - lr * wd * w)
+            m_w = _map2(m_w, gw, lambda m, g: b1 * m + (1.0 - b1) * g)
+            v_w = _map2(v_w, gw, lambda v, g: b2 * v + (1.0 - b2) * g * g)
+            upd_w = _map2(
+                m_w, v_w,
+                lambda m, v: lr * (m / bc1) / (math.sqrt(v / bc2) + eps))
+            layer.W = _map2(layer.W, upd_w, lambda w, u: w - u)
+            m_b = [b1 * m + (1.0 - b1) * g
+                   for m, g in zip(m_b, gb)]
+            v_b = [b2 * v + (1.0 - b2) * g * g
+                   for v, g in zip(v_b, gb)]
+            layer.b = [b - lr * (m / bc1) / (math.sqrt(v / bc2) + eps)
+                       for b, m, v in zip(layer.b, m_b, v_b)]
+            self._state[id(layer)] = (m_w, v_w, m_b, v_b)
+
+    def reset(self):
+        """Forget all moment estimates and restart the step counter."""
+        self.t = 0
+        self._state.clear()
+
+
+# ---------------------------------------------------------------------------
+# Small dense-matrix helpers for Newton-Schulz (plain lists, no numpy)
+# ---------------------------------------------------------------------------
+
+def _is_matrix(struct):
+    """True if ``struct`` is a 2-D matrix: a non-empty list of lists of
+    scalars. Vectors (list of scalars) and deeper nests return False."""
+    if not isinstance(struct, list) or not struct:
+        return False
+    row0 = struct[0]
+    if not isinstance(row0, list) or not row0:
+        return False
+    return not isinstance(row0[0], list)
+
+
+def _matmul(A, B):
+    """Multiply matrix A (m x k) by matrix B (k x n) -> matrix (m x n)."""
+    m, k = len(A), len(A[0])
+    n = len(B[0])
+    out = [[0.0] * n for _ in range(m)]
+    for i in range(m):
+        Ai, outi = A[i], out[i]
+        for p in range(k):
+            a = Ai[p]
+            if a == 0.0:
+                continue
+            Bp = B[p]
+            for j in range(n):
+                outi[j] += a * Bp[j]
+    return out
+
+
+def _transpose(A):
+    """Transpose a matrix."""
+    return [list(row) for row in zip(*A)]
+
+
+def _frobenius_norm(A):
+    """sqrt(sum of squares of all entries)."""
+    return math.sqrt(sum(v * v for row in A for v in row))
+
+
+def newton_schulz_orthogonalize(G, steps=5):
+    """Orthogonalize a 2-D matrix with Newton-Schulz iteration.
+
+    Returns the semi-orthogonal matrix closest to ``G`` (the polar
+    factor ``U`` of ``G``): for a tall matrix (m > n) the columns are
+    orthonormal (``U^T U = I``); for a wide one (m <= n) the rows are
+    (``U U^T = I``). The iteration is the quintic Newton-Schulz step
+    ``X <- X (15I - 10A + 3A^2) / 8`` with ``A = X X^T``, run on the
+    matrix normalised by its Frobenius norm so its spectral norm is at
+    most 1, which is what the iteration needs to converge. Five steps
+    are the standard choice and already land within ~1e-3 of
+    orthogonal for a reasonably conditioned matrix.
+
+    Coefficient choice, stated plainly because it differs from the
+    Muon reference implementation: Muon's original quintic uses
+    (3.4445, -4.7750, 2.0315), coefficients fitted to maximise the
+    slope at zero for fast early progress. That polynomial has no
+    fixed point at 1 (it maps 1 -> 0.701), so its singular values
+    oscillate around 0.7-1.1 and never settle -- measured here on a
+    random 4x3 matrix, max |U^T U - I| = 0.26 after 5 steps. This
+    implementation instead uses the convergent quintic (15, -10, 3)/8,
+    whose polynomial satisfies p(1) = 1 and p'(1) = 0, so it genuinely
+    converges to the polar factor: same matrix, max |U^T U - I| < 1e-3
+    after 5 steps. The optimizer behaviour is otherwise identical to
+    Muon (same momentum, same 0.2 * sqrt(max(m, n)) scaling); only
+    the orthogonalization is exact instead of approximate.
+
+    A zero matrix has no direction to orthogonalize and is returned
+    unchanged. The result is scale-invariant: orthogonalizing ``G``
+    and ``c * G`` (c > 0) gives the same matrix. Very small singular
+    values (below ~0.05 after normalisation) need more than 5 steps
+    to reach 1, so near-orthogonality assumes a reasonably
+    conditioned input -- pass ``steps`` higher for ill-conditioned
+    matrices.
+    """
+    if not _is_matrix(G):
+        raise ValueError(
+            "newton_schulz_orthogonalize expects a 2-D matrix, got "
+            f"shape {_shape(G)}")
+    if steps < 1:
+        raise ValueError(f"steps must be >= 1, got {steps}")
+    m, n = len(G), len(G[0])
+    # Work on the smaller side: a tall matrix is orthogonalized as its
+    # transpose, then transposed back.
+    transposed = m > n
+    X = _transpose(G) if transposed else [row[:] for row in G]
+    norm = _frobenius_norm(X)
+    if norm == 0.0:
+        return [row[:] for row in G]
+    X = [[v / (norm + 1e-7) for v in row] for row in X]
+    # Convergent quintic Newton-Schulz coefficients (15, -10, 3) / 8;
+    # see the docstring for why these replace Muon's (3.4445, -4.7750,
+    # 2.0315). a + b + c = 1 and a + 3b + 5c = 0, i.e. p(1) = 1,
+    # p'(1) = 0: singular values converge to 1 instead of oscillating.
+    a, b, c = 15.0 / 8.0, -10.0 / 8.0, 3.0 / 8.0
+    for _ in range(steps):
+        A = _matmul(X, _transpose(X))
+        A2 = _matmul(A, A)
+        B = [[b * a_ij + c * a2_ij for a_ij, a2_ij in zip(row_a, row_a2)]
+             for row_a, row_a2 in zip(A, A2)]
+        BX = _matmul(B, X)
+        X = [[a * x_ij + bx_ij for x_ij, bx_ij in zip(row_x, row_bx)]
+             for row_x, row_bx in zip(X, BX)]
+    if transposed:
+        X = _transpose(X)
+    return X
+
+
+class Muon:
+    """Muon (Liu et al., 2024; popularised by Keller Jordan's
+    Modded-NanoGPT): momentum plus Newton-Schulz orthogonalization.
+
+    For a 2-D weight matrix ``W`` (m x n) the update is::
+
+        buf = momentum * buf + g
+        upd = g + momentum * buf        # Nesterov look-ahead (default)
+        upd = newton_schulz_orthogonalize(upd)   # 5 NS steps
+        upd *= 0.2 * sqrt(max(m, n))    # shape-independent RMS scale
+        W -= lr * upd
+
+    Orthogonalizing the update makes every singular direction move by
+    the same amount, so the step size no longer depends on the
+    gradient's scale or on the layer's shape -- that is why Muon's
+    learning rate (default 0.02) is much larger than Adam's and why a
+    fixed-size update orbits rather than settles exactly on a
+    quadratic minimum: on the ill-conditioned bowl Muon gets close
+    fast but plateaus at a small nonzero loss set by ``lr``. Use a
+    learning-rate schedule (e.g. :class:`CosineAnnealing`) to decay
+    ``lr`` if an exact minimum is needed.
+
+    1-D parameters (biases) and anything that is not a 2-D matrix
+    (e.g. a Conv2D 4-D kernel) cannot be orthogonalized, so they get
+    a plain Adam-style update with the same ``beta1``/``beta2``/``eps``
+    -- the Modded-NanoGPT recipe, where Muon handles hidden matrices
+    and AdamW handles everything else. ``weight_decay``, when nonzero,
+    is applied decoupled (AdamW-style) to the weights only.
+    """
+
+    def __init__(self, lr=0.02, momentum=0.95, beta2=0.999, eps=1e-8,
+                 weight_decay=0.0, nesterov=True, ns_steps=5):
+        if not 0.0 <= momentum < 1.0:
+            raise ValueError(f"momentum must be in [0, 1), got {momentum}")
+        if not 0.0 <= beta2 < 1.0:
+            raise ValueError(f"beta2 must be in [0, 1), got {beta2}")
+        if weight_decay < 0.0:
+            raise ValueError(
+                f"weight_decay must be >= 0, got {weight_decay}")
+        if ns_steps < 1:
+            raise ValueError(f"ns_steps must be >= 1, got {ns_steps}")
+        self.lr = lr
+        self.momentum = momentum
+        self.beta1 = momentum      # Adam moments reuse these names
+        self.beta2 = beta2
+        self.eps = eps
+        self.weight_decay = weight_decay
+        self.nesterov = nesterov
+        self.ns_steps = ns_steps
+        self.t = 0                       # number of steps taken
+        # id(layer) -> (buf_w, m_w, v_w, m_b, v_b); m_w/v_w are only
+        # used for non-matrix weights, buf_w only for 2-D matrices.
+        self._state = {}
+
+    def _state_for(self, layer):
+        key = id(layer)
+        state = self._state.get(key)
+        if state is None or _shape(state[0]) != _shape(layer.W):
+            state = (_zeros_like(layer.W), _zeros_like(layer.W),
+                     _zeros_like(layer.W),
+                     _zeros_like_vec(layer.b), _zeros_like_vec(layer.b))
+            self._state[key] = state
+        return state
+
+    def _adam_update_vec(self, m, v, g, lr, bc1, bc2):
+        """One bias-corrected Adam step for a flat list; returns
+        ``(new_m, new_v, new_values_delta)`` -- the caller subtracts
+        the delta. Kept separate so the bias path stays readable."""
+        b1, b2, eps = self.beta1, self.beta2, self.eps
+        m = [b1 * mi + (1.0 - b1) * gi for mi, gi in zip(m, g)]
+        v = [b2 * vi + (1.0 - b2) * gi * gi for vi, gi in zip(v, g)]
+        delta = [lr * (mi / bc1) / (math.sqrt(vi / bc2) + eps)
+                 for mi, vi in zip(m, v)]
+        return m, v, delta
+
+    def step(self, layers, lr=None):
+        """Apply one Muon update to every trainable layer in ``layers``."""
+        lr = self.lr if lr is None else lr
+        self.t += 1
+        bc1 = 1.0 - self.beta1 ** self.t   # bias-correction denominators
+        bc2 = 1.0 - self.beta2 ** self.t
+        mom, wd = self.momentum, self.weight_decay
+        for layer in layers:
+            if not _is_trainable(layer):
+                continue
+            buf_w, m_w, v_w, m_b, v_b = self._state_for(layer)
+            gw, gb = _grad_w(layer), _grad_b(layer)
+            # Decoupled weight decay on the weights only, as in AdamW.
+            if wd != 0.0:
+                layer.W = _map_scalar(layer.W, lambda w: w - lr * wd * w)
+            if _is_matrix(layer.W):
+                # --- Muon path: momentum + Newton-Schulz, 2-D only ---
+                buf_w = _map2(buf_w, gw, lambda b, g: mom * b + g)
+                if self.nesterov:
+                    upd = _map2(gw, buf_w, lambda g, b: g + mom * b)
+                else:
+                    upd = buf_w
+                upd = newton_schulz_orthogonalize(upd, steps=self.ns_steps)
+                scale = 0.2 * math.sqrt(max(len(upd), len(upd[0])))
+                layer.W = _map2(
+                    layer.W, upd, lambda w, u: w - lr * scale * u)
+            else:
+                # --- Adam-style fallback for non-matrix weights ---
+                m_w = _map2(m_w, gw,
+                            lambda m, g: self.beta1 * m
+                            + (1.0 - self.beta1) * g)
+                v_w = _map2(v_w, gw,
+                            lambda v, g: self.beta2 * v
+                            + (1.0 - self.beta2) * g * g)
+                upd_w = _map2(
+                    m_w, v_w,
+                    lambda m, v: lr * (m / bc1)
+                    / (math.sqrt(v / bc2) + self.eps))
+                layer.W = _map2(layer.W, upd_w, lambda w, u: w - u)
+            # --- Biases: always the Adam-style update ---
+            m_b, v_b, delta_b = self._adam_update_vec(
+                m_b, v_b, gb, lr, bc1, bc2)
+            layer.b = [b - d for b, d in zip(layer.b, delta_b)]
+            self._state[id(layer)] = (buf_w, m_w, v_w, m_b, v_b)
+
+    def reset(self):
+        """Forget all momentum buffers and Adam moments."""
+        self.t = 0
+        self._state.clear()
