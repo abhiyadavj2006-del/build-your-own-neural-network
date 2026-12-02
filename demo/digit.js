@@ -1,0 +1,239 @@
+/* digit.js -- "Draw a digit" handwritten-digit recognizer for the demo.
+   A tiny MLP (196 -> 48 tanh -> 10 softmax) trained on real MNIST by
+   tools/export_digit_model.py, running ENTIRELY in the browser in plain
+   JavaScript. No libraries, no network calls, no build step.
+
+   PREPROCESSING -- must match training exactly (see export_digit_model.py):
+   training took MNIST's 28x28 images, 2x2 mean-pooled them to 14x14 and
+   divided by 255. MNIST digits are normalized into a 20x20 box centered
+   in the 28x28 frame, so the canvas does the same: the ink's bounding
+   box is scaled to fit a 20x20 box centered in a 28x28 offscreen canvas
+   (the browser's drawImage does the resampling), then 2x2 mean-pooled
+   to 14x14 with ink = 1, background = 0.
+
+   The pure maths (digitForward / predictDigit) has no DOM code, so it
+   can be verified with node -- see tools/verify_digit_model.js.
+*/
+
+'use strict';
+
+// ---- pure inference (no DOM) -------------------------------------------
+function softmax(logits) {
+  const m = Math.max.apply(null, logits);
+  const exps = logits.map((z) => Math.exp(z - m));
+  const s = exps.reduce((a, b) => a + b, 0);
+  return exps.map((e) => e / s);
+}
+
+// input: 196 numbers in [0, 1] (14x14 downscaled digit, row-major).
+// weights: DIGIT_WEIGHTS from digit_weights.js. Returns 10 probabilities.
+function digitForward(input, weights) {
+  const h = weights.W1.map((row, i) => {
+    let z = weights.b1[i];
+    for (let k = 0; k < 196; k++) z += row[k] * input[k];
+    return Math.tanh(z);
+  });
+  const logits = weights.W2.map((row, j) => {
+    let z = weights.b2[j];
+    for (let i = 0; i < h.length; i++) z += row[i] * h[i];
+    return z;
+  });
+  return softmax(logits);
+}
+
+function predictDigit(input, weights) {
+  const probs = digitForward(input, weights || DIGIT_WEIGHTS);
+  let best = 0;
+  for (let i = 1; i < 10; i++) if (probs[i] > probs[best]) best = i;
+  return { digit: best, confidence: probs[best], probs };
+}
+
+// Node.js export (ignored by browsers).
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { digitForward, predictDigit, softmax };
+}
+
+// ---- browser UI ---------------------------------------------------------
+if (typeof document !== 'undefined') {
+  (function () {
+    const SIZE = 280;          // drawing canvas, px
+    const GRID = 28;           // offscreen normalization grid
+    const BOX = 20;            // digit is fitted into a 20x20 box in it
+    const LINE = 20;           // pen width, px
+
+    const canvas = document.getElementById('digit-board');
+    const ctx = canvas.getContext('2d');
+    const resultEl = document.getElementById('digit-result');
+    const topEl = document.getElementById('digit-top3');
+    const infoEl = document.getElementById('digit-info');
+    const preview = document.getElementById('digit-preview');
+    const previewCtx = preview.getContext('2d');
+
+    // Offscreen 28x28 canvas used for the MNIST-style normalization.
+    const norm = document.createElement('canvas');
+    norm.width = GRID; norm.height = GRID;
+    const normCtx = norm.getContext('2d');
+
+    // White board, black pen (MNIST is white ink on black; we invert).
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = LINE;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    let drawing = false;
+    let lastX = 0, lastY = 0;
+    let hasInk = false;
+    let lastPredict = 0;
+
+    function pos(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) * (SIZE / rect.width),
+        y: (event.clientY - rect.top) * (SIZE / rect.height),
+      };
+    }
+
+    function startStroke(event) {
+      event.preventDefault();
+      const p = pos(event);
+      drawing = true;
+      lastX = p.x; lastY = p.y;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x + 0.01, p.y + 0.01);
+      ctx.stroke();
+      hasInk = true;
+    }
+
+    function moveStroke(event) {
+      if (!drawing) return;
+      event.preventDefault();
+      const p = pos(event);
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      lastX = p.x; lastY = p.y;
+      // Live prediction while drawing, throttled to ~6/sec.
+      const now = Date.now();
+      if (now - lastPredict > 150) { lastPredict = now; classify(); }
+    }
+
+    function endStroke() {
+      if (!drawing) return;
+      drawing = false;
+      classify();
+    }
+
+    // Downscale the drawing to the 196-vector the network was trained on.
+    // Returns null when the canvas is blank.
+    function canvasToInput() {
+      const img = ctx.getImageData(0, 0, SIZE, SIZE).data;
+      // Bounding box of the ink (any pixel darker than near-white).
+      let minX = SIZE, minY = SIZE, maxX = -1, maxY = -1;
+      for (let y = 0; y < SIZE; y++) {
+        for (let x = 0; x < SIZE; x++) {
+          if (img[(y * SIZE + x) * 4] < 250) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < 0) return null; // blank canvas
+      // Fit the ink box into a 20x20 box centered in the 28x28 grid,
+      // exactly how MNIST digits are normalized.
+      const w = maxX - minX + 1, h = maxY - minY + 1;
+      const scale = BOX / Math.max(w, h);
+      const dw = w * scale, dh = h * scale;
+      const dx = (GRID - dw) / 2, dy = (GRID - dh) / 2;
+      normCtx.fillStyle = '#000000';
+      normCtx.fillRect(0, 0, GRID, GRID);
+      normCtx.drawImage(canvas, minX, minY, w, h, dx, dy, dw, dh);
+      const small = normCtx.getImageData(0, 0, GRID, GRID).data;
+      // 2x2 mean-pool to 14x14, ink = 1 (black) .. 0 (white), /255.
+      const input = new Array(196);
+      for (let r = 0; r < 14; r++) {
+        for (let c = 0; c < 14; c++) {
+          let sum = 0;
+          for (let dr = 0; dr < 2; dr++) {
+            for (let dc = 0; dc < 2; dc++) {
+              sum += small[((2 * r + dr) * GRID + (2 * c + dc)) * 4];
+            }
+          }
+          input[r * 14 + c] = 1 - sum / 4 / 255;
+        }
+      }
+      return input;
+    }
+
+    function drawPreview(input) {
+      const cell = preview.width / 14;
+      for (let r = 0; r < 14; r++) {
+        for (let c = 0; c < 14; c++) {
+          const v = Math.round((1 - input[r * 14 + c]) * 255);
+          previewCtx.fillStyle = `rgb(${v},${v},${v})`;
+          previewCtx.fillRect(c * cell, r * cell, cell + 1, cell + 1);
+        }
+      }
+    }
+
+    function classify() {
+      if (!hasInk) return;
+      const input = canvasToInput();
+      if (!input) {
+        resultEl.textContent = 'Draw a digit (0–9) on the canvas.';
+        topEl.innerHTML = '';
+        return;
+      }
+      drawPreview(input);
+      const { digit, confidence, probs } = predictDigit(input);
+      resultEl.textContent =
+        `I think that's a ${digit} — ${(confidence * 100).toFixed(1)}% sure.`;
+      const ranked = probs
+        .map((p, d) => ({ d, p }))
+        .sort((a, b) => b.p - a.p)
+        .slice(0, 3);
+      topEl.innerHTML = ranked.map(({ d, p }) =>
+        `<div class="bar-row"><span class="bar-label">${d}</span>` +
+        `<span class="bar-track"><span class="bar-fill" ` +
+        `style="width:${(p * 100).toFixed(1)}%"></span></span>` +
+        `<span class="bar-pct">${(p * 100).toFixed(1)}%</span></div>`
+      ).join('');
+    }
+
+    function clearBoard() {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, SIZE, SIZE);
+      previewCtx.fillStyle = '#ffffff';
+      previewCtx.fillRect(0, 0, preview.width, preview.height);
+      hasInk = false;
+      resultEl.textContent = 'Draw a digit (0–9) on the canvas.';
+      topEl.innerHTML = '';
+    }
+
+    canvas.addEventListener('pointerdown', startStroke);
+    canvas.addEventListener('pointermove', moveStroke);
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointerleave', endStroke);
+    // Touch scrolling must not fight with drawing.
+    canvas.style.touchAction = 'none';
+
+    document.getElementById('digit-clear').addEventListener('click', clearBoard);
+
+    // Model card: real measured accuracy, from the training run.
+    const info = (typeof DIGIT_MODEL_INFO !== 'undefined') ? DIGIT_MODEL_INFO : null;
+    if (info) {
+      infoEl.textContent =
+        `Tiny MLP (196 → ${info.hidden} tanh → 10 softmax) trained from ` +
+        `scratch on ${info.trainSize.toLocaleString()} MNIST digits — ` +
+        `${(info.testAccuracy * 100).toFixed(2)}% on ` +
+        `${info.testTotal.toLocaleString()} held-out test digits ` +
+        `(${info.testCorrect}/${info.testTotal}). Runs entirely in your browser.`;
+    }
+    clearBoard();
+  })();
+}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Build Your Own Neural Network — XOR Visualizer</title>
+<title>Build Your Own Neural Network — XOR Visualizer &amp; Digit Recognizer</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px;
          margin: 2em auto; padding: 0 1em; color: #222; line-height: 1.5; }
@@ -22,6 +22,18 @@
   .swatch { display: inline-block; width: 12px; height: 12px;
             border-radius: 3px; vertical-align: middle; margin: 0 2px; }
   code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
+  hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
+  .digit-wrap { display: flex; gap: 1.2em; align-items: flex-start; flex-wrap: wrap; }
+  #digit-board { margin: 0; touch-action: none; }
+  #digit-preview { margin: 0; cursor: default; image-rendering: pixelated; }
+  #digit-result { font-weight: 600; color: #111; min-height: 1.4em; font-size: 1.1em; }
+  .bar-row { display: flex; align-items: center; gap: 0.5em; margin: 0.25em 0; }
+  .bar-label { width: 1em; font-weight: 600; }
+  .bar-track { flex: 1; max-width: 280px; height: 12px; background: #eee;
+              border-radius: 6px; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; background: #2980b9; }
+  .bar-pct { width: 4.5em; text-align: right; color: #555; font-size: 0.9em; }
+  .preview-label { font-size: 0.9em; color: #555; margin: 0 0 0.4em; }
 </style>
 </head>
 <body>
@@ -48,9 +60,39 @@ in plain JavaScript — the same maths as the Python version in this repo
 numbered point. Click in the middle — watch how confident (or unsure)
 it is. Then hit <b>Retrain</b> and see a different network solve the
 same problem in its own way.</p>
+
+<hr>
+<h2>Draw a digit</h2>
+<p>A second network, trained on real handwritten digits (MNIST) — a
+196 → 48 (tanh) → 10 (softmax) MLP, trained from scratch in pure Python
+(<code>tools/export_digit_model.py</code>) and ported to plain JavaScript.
+Draw a digit with your mouse or finger and it guesses live, entirely in
+your browser.</p>
+<div class="digit-wrap">
+  <canvas id="digit-board" width="280" height="280"></canvas>
+  <div>
+    <p class="preview-label">What the network sees (14&times;14):</p>
+    <canvas id="digit-preview" width="140" height="140"></canvas>
+  </div>
+</div>
+<p id="digit-result">Draw a digit (0–9) on the canvas.</p>
+<div id="digit-top3"></div>
+<p>
+  <button id="digit-clear" type="button">Clear</button>
+</p>
+<p id="digit-info" class="legend"></p>
+<p class="legend">How it works: your drawing is cropped to the ink,
+scaled into a 20&times;20 box centred in a 28&times;28 grid (the way MNIST
+digits are normalised), then 2&times;2-averaged down to 14&times;14 — the
+exact preprocessing the model was trained on. Centre the digit, fill
+the canvas, and use a single stroke where you can: the model only ever
+saw clean MNIST digits.</p>
+
 <p><a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository →</a></p>
 
 <script src="nn.js"></script>
 <script src="script.js"></script>
+<script src="digit_weights.js"></script>
+<script src="digit.js"></script>
 </body>
 </html>
