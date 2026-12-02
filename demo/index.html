@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Build Your Own Neural Network — XOR Visualizer</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px;
+         margin: 2em auto; padding: 0 1em; color: #222; line-height: 1.5; }
+  h1 { font-size: 1.5em; margin-bottom: 0.2em; }
+  p { margin: 0.6em 0; }
+  canvas { border: 1px solid #999; border-radius: 6px; display: block;
+           margin: 1em 0 0.5em; max-width: 100%; height: auto;
+           cursor: crosshair; background: #fafafa; }
+  button { font: inherit; padding: 0.45em 1em; margin-right: 0.5em;
+           border: 1px solid #888; border-radius: 6px; background: #fff;
+           cursor: pointer; }
+  button:hover { background: #eee; }
+  #status, #result { font-size: 0.95em; color: #444; }
+  #result { font-weight: 600; color: #111; min-height: 1.4em; }
+  .legend { font-size: 0.9em; color: #555; }
+  .swatch { display: inline-block; width: 12px; height: 12px;
+            border-radius: 3px; vertical-align: middle; margin: 0 2px; }
+  code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>Build Your Own Neural Network — XOR Visualizer</h1>
+<p>A 2 → 4 (tanh) → 1 (sigmoid) network, trained <b>entirely from scratch</b>
+in plain JavaScript — the same maths as the Python version in this repo
+(<code>src/neuralnet.py</code>). No libraries, no build step.</p>
+
+<canvas id="board" width="480" height="480"></canvas>
+<p id="status"></p>
+<p id="result">Click anywhere on the canvas to classify a point.</p>
+<p>
+  <button id="retrain" type="button">Retrain (new random seed)</button>
+  <button id="clear" type="button">Clear my clicks</button>
+</p>
+<p class="legend">
+  Background: what the network predicts everywhere —
+  <span class="swatch" style="background:#2980b9"></span> class 0,
+  <span class="swatch" style="background:#e67e22"></span> class 1
+  (darker = more confident). Numbered circles are the four XOR training
+  points: (0,0)→0, (0,1)→1, (1,0)→1, (1,1)→0.
+</p>
+<p>Try it: click near a corner — the network should agree with the
+numbered point. Click in the middle — watch how confident (or unsure)
+it is. Then hit <b>Retrain</b> and see a different network solve the
+same problem in its own way.</p>
+<p><a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository →</a></p>
+
+<script src="nn.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
