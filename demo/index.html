@@ -85,8 +85,11 @@ your browser.</p>
 scaled into a 20&times;20 box centred in a 28&times;28 grid (the way MNIST
 digits are normalised), then 2&times;2-averaged down to 14&times;14 — the
 exact preprocessing the model was trained on. Centre the digit, fill
-the canvas, and use a single stroke where you can: the model only ever
-saw clean MNIST digits.</p>
+the canvas, and use a single stroke where you can. The model was
+retrained with augmentation and synthetic hand-drawn digits (thin
+strokes, open 4s, small-top 8s) after real-browser tests caught it
+misreading 7s, then 4s and 8s as 5 — but it is still a tiny 48-unit
+network, so very unusual styles can still fool it.</p>
 
 <p><a href="gpt.html">Try the tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser.</p>
 

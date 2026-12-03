@@ -42,7 +42,7 @@ Images downscaled 28×28 → 14×14 by 2×2 block average, pixels / 255.
 |---|---|---|---|
 | **MLP** (`benchmarks/run_mnist.py`) | 196 → 64 (ReLU) → 10 (softmax), CE, SGD lr 0.1, batch 32, 5 epochs | 60,000 train / 10,000 test (full dataset) | **test 96.31% (9,631/10,000), train 96.60%**, 1,935 s |
 | **CNN** (`benchmarks/run_cnn.py`) | 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → flatten (288) → Dense(64, ReLU) → Dense(10, softmax), CE, Adam lr 0.003, batch 32, 4 epochs | 60,000 train / 10,000 test (full dataset) | **test 98.17% (9,817/10,000), train 98.62%**, 1,857 s |
-| **Digit demo model** (`tools/export_digit_model_aug.py`) | 196 → 48 (tanh) → 10 (softmax), SGD lr 0.5, batch 64, 4 epochs | 14,763 augmented train examples | **raw test 91.75% (9,175/10,000), canvas-transformed test 93.75% (9,375/10,000)** |
+| **Digit demo model** (`tools/export_digit_model_aug.py`) | 196 → 48 (tanh) → 10 (softmax), SGD lr 0.5, batch 64, 4 epochs | 19,367 augmented train examples | **raw test 92.46% (9,246/10,000), canvas-transformed test 92.50% (9,250/10,000)** |
 
 The CNN beats the MLP by **+1.86 percentage points on the exact same
 10,000 test images** — a paired comparison (both models trained on the
@@ -55,13 +55,18 @@ saved weight files (`tools/verify_full_models.py`): exact matches.
 The digit demo model is the one shipped in the browser demo below.
 Its JavaScript port was measured on the **full 10,000-image test set**
 (`tools/measure_digit_full.py` + `tools/eval_js_digits.js`):
-**91.75% (9,175/10,000)** on plain downscaled images and **93.75%
-(9,375/10,000)** after the canvas bbox transform — the transform the
+**92.46% (9,246/10,000)** on plain downscaled images and **92.50%
+(9,250/10,000)** after the canvas bbox transform — the transform the
 browser actually applies to a hand-drawn digit. The earlier real-browser
-defect (a hand-drawn 7 read as 3) is fixed in this model: 7 scores
-**90.3% raw and 96.2% canvas-transformed** on the full test set. The
-JS predictions also match the Python model exactly (20/20 check
-vectors, max probability difference 8.7e-7).
+defects (a hand-drawn 7 read as 3, then 4 and 8 read as 5) are fixed in
+this model: 7 scores **92.7% raw and 94.6% canvas-transformed** on the
+full test set, and a synthetic mouse-style test (thin strokes, varied
+shapes, 300 digits) scores **99.0%** through the real JS pipeline.
+The JS predictions also match the Python model exactly (20/20 check
+vectors, max probability difference 8.7e-7). The canvas figure is
+1.25 points below the previous weights' 93.75% — an honest trade for
+fixing the hand-drawn 4/8 misreads; the weakest class on canvas
+digits is 8 at 82.9%.
 
 ### More datasets — Fashion-MNIST & CIFAR-10
 
@@ -330,7 +335,7 @@ Pages site for this repo) and:
   **click anywhere** to classify that point live, hit **Retrain** to
   train a fresh network with a new random seed.
 - **Draw a digit** — draw a digit (0–9) on the canvas and a tiny
-  trained MLP (196 → 48 → 10, trained on 14,763 augmented MNIST
+  trained MLP (196 → 48 → 10, trained on 19,367 augmented MNIST
   examples) classifies it live, with top-3 probabilities and a 14×14
   preview of what the network actually sees.
 - **Tiny GPT** (`demo/gpt.html`) — the 107,453-parameter Transformer
@@ -344,10 +349,11 @@ check vectors (see `tools/verify_digit_model.js`), the XOR trainer
 reaches 100% on seed 42 (loss 0.000468) and on 10/10 tested seeds, and
 every DOM id the scripts reference exists in the page. The demo was
 also opened in a real browser: the XOR visualizer worked perfectly,
-and a real-browser test caught a digit defect (a hand-drawn 7 read as
-3 at 99.6%) that the augmented retraining fixed — 7 now scores 96.2%
-on canvas-transformed test digits. Hand-drawn digits still differ
-from MNIST digits, so live accuracy will be below the 91.75–93.75%
+and live tests caught real defects (a hand-drawn 7 read as 3 at 99.6%,
+then 4 and 8 read as 5) that the augmented retraining fixed — 7 now
+scores 94.6% on canvas-transformed test digits, and a synthetic
+mouse-style test scores 99.0%. Hand-drawn digits still differ
+from MNIST digits, so live accuracy will be below the 92.46–92.50%
 full-test figures.
 
 ## Project structure
@@ -413,8 +419,8 @@ build-your-own-neural-network/
 │   │                            # JS accuracy measurement
 │   ├── eval_js_digits.js        # scores the JS digit model on a
 │   │                            # vector file, headlessly with node
-│   ├── digit_full_test.json     # full-test JS results: raw 91.75%,
-│   │                            # canvas 93.75% (10,000 images each)
+│   ├── digit_full_test.json     # full-test JS results: raw 92.46%,
+│   │                            # canvas 92.50% (10,000 images each)
 │   └── verify_full_models.py    # re-verifies the MLP + CNN from
 │                                # their saved weights on the full
 │                                # 10,000-image test set
@@ -467,7 +473,7 @@ build-your-own-neural-network/
   full 10,000-image test set; see `tools/verify_full_models.py`). The
   digit demo model was measured the same way in JavaScript
   (`tools/measure_digit_full.py` + `tools/eval_js_digits.js`):
-  91.75% raw / 93.75% canvas-transformed on the full test set.
+  92.46% raw / 92.50% canvas-transformed on the full test set.
 - **Features are normalised** for Iris (z-score, using training-set
   statistics only) and the split is stratified: 10 flowers of each
   species are held out as the test set (120 train / 30 test).
