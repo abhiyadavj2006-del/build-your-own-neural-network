@@ -151,11 +151,17 @@ if (typeof document !== 'undefined') {
       if (maxX < 0) return null; // blank canvas
       // Fit the ink box into a 20x20 box centered in the 28x28 grid,
       // exactly how MNIST digits are normalized.
+      // NOTE: the grid MUST be filled WHITE here, not black. The input
+      // formula below is `1 - red/255` (white board -> 0, black ink ->
+      // 1), so a black fill would turn the border around the digit into
+      // ink (input 1) — a bright frame the model never saw in training.
+      // That one-colour bug made the live demo misread most digits
+      // (verified: 0/6 MLP, 2/5 CNN) while every offline check passed.
       const w = maxX - minX + 1, h = maxY - minY + 1;
       const scale = BOX / Math.max(w, h);
       const dw = w * scale, dh = h * scale;
       const dx = (GRID - dw) / 2, dy = (GRID - dh) / 2;
-      normCtx.fillStyle = '#000000';
+      normCtx.fillStyle = '#ffffff';
       normCtx.fillRect(0, 0, GRID, GRID);
       normCtx.drawImage(canvas, minX, minY, w, h, dx, dy, dw, dh);
       const small = normCtx.getImageData(0, 0, GRID, GRID).data;
