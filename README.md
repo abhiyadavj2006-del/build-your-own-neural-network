@@ -350,12 +350,16 @@ every DOM id the scripts reference exists in the page. The demo was
 also opened in a real browser: the XOR visualizer worked perfectly,
 and live tests caught real defects in the old MLP demo model (a
 hand-drawn 7 read as 3 at 99.6%, then 4 and 8 read as 5, then 0/6
-on a final test) that the CNN model replaced — the CNN scores 97.0%
-on canvas-transformed 7s and 99.3% on a mouse-style test through the
-real JS pipeline. A final live-browser re-test of the CNN demo is
-still the last verification step. Hand-drawn digits still differ
-from MNIST digits, so live accuracy will be below the 96.87–97.02%
-full-test figures.
+on a final test) that the CNN model replaced — the CNN first scored
+2/5 live (4→3, 6→8, 3→8), which exposed the real culprit: a
+preprocessing bug in the page itself, where the 28×28 normalization
+grid was filled black and the input formula turned the border around
+every digit into ink. After that one-line fix the live re-test
+passed **5/5**: 4 at 99.4%, 8 at 99.5%, 6 at 99.9%, 3 and 7 at
+100.0%. Hand-drawn digits still differ from MNIST digits, so live
+accuracy will be below the 96.87–97.02% full-test figures — five
+digits is a small sample, but every previously failing shape now
+passes.
 
 ## Project structure
 
