@@ -13,6 +13,11 @@
 
    The pure maths (digitForward / predictDigit) has no DOM code, so it
    can be verified with node -- see tools/verify_digit_model.js.
+   NOTE: the live canvas now classifies with the CNN in
+   demo/cnn_digit.js (cnnPredictDigit) -- the MLP forward pass below
+   is kept for the node verification of the old weights. See the
+   header of tools/export_cnn_digit_model.py for why the demo
+   switched: the MLP was fragile on real hand-drawn digits.
 */
 
 'use strict';
@@ -190,7 +195,13 @@ if (typeof document !== 'undefined') {
         return;
       }
       drawPreview(input);
-      const { digit, confidence, probs } = predictDigit(input);
+      // The live canvas classifies with the CNN (demo/cnn_digit.js);
+      // fall back to the old MLP only if the CNN did not load.
+      const predictor = (typeof cnnPredictDigit !== 'undefined' &&
+        typeof CNN_DIGIT_WEIGHTS !== 'undefined')
+        ? (inp) => cnnPredictDigit(inp, CNN_DIGIT_WEIGHTS)
+        : predictDigit;
+      const { digit, confidence, probs } = predictor(input);
       resultEl.textContent =
         `I think that's a ${digit} — ${(confidence * 100).toFixed(1)}% sure.`;
       const ranked = probs
@@ -225,8 +236,19 @@ if (typeof document !== 'undefined') {
     document.getElementById('digit-clear').addEventListener('click', clearBoard);
 
     // Model card: real measured accuracy, from the training run.
-    const info = (typeof DIGIT_MODEL_INFO !== 'undefined') ? DIGIT_MODEL_INFO : null;
-    if (info) {
+    // The canvas uses the CNN model; fall back to the old MLP card
+    // only if the CNN weights did not load.
+    const cnnInfo = (typeof CNN_DIGIT_MODEL_INFO !== 'undefined')
+      ? CNN_DIGIT_MODEL_INFO : null;
+    if (cnnInfo) {
+      infoEl.textContent =
+        `Tiny CNN (Conv2D 8×3×3 → MaxPool → Dense ${cnnInfo.hidden} → 10 softmax) trained from ` +
+        `scratch on ${cnnInfo.trainSize.toLocaleString()} MNIST digits — ` +
+        `${(cnnInfo.testAccuracy * 100).toFixed(2)}% on ` +
+        `${cnnInfo.testTotal.toLocaleString()} held-out test digits ` +
+        `(${cnnInfo.testCorrect}/${cnnInfo.testTotal}). Runs entirely in your browser.`;
+    } else if (typeof DIGIT_MODEL_INFO !== 'undefined') {
+      const info = DIGIT_MODEL_INFO;
       infoEl.textContent =
         `Tiny MLP (196 → ${info.hidden} tanh → 10 softmax) trained from ` +
         `scratch on ${info.trainSize.toLocaleString()} MNIST digits — ` +

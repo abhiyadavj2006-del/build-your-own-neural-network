@@ -64,10 +64,11 @@ same problem in its own way.</p>
 <hr>
 <h2>Draw a digit</h2>
 <p>A second network, trained on real handwritten digits (MNIST) — a
-196 → 48 (tanh) → 10 (softmax) MLP, trained from scratch in pure Python
-(<code>tools/export_digit_model.py</code>) and ported to plain JavaScript.
-Draw a digit with your mouse or finger and it guesses live, entirely in
-your browser.</p>
+tiny CNN (14&times;14 &rarr; Conv2D 8&times;3&times;3 &rarr; MaxPool &rarr;
+Dense 64 &rarr; 10), trained from scratch in pure Python
+(<code>tools/export_cnn_digit_model.py</code>) and ported to plain
+JavaScript. Draw a digit with your mouse or finger and it guesses
+live, entirely in your browser.</p>
 <div class="digit-wrap">
   <canvas id="digit-board" width="280" height="280"></canvas>
   <div>
@@ -85,11 +86,11 @@ your browser.</p>
 scaled into a 20&times;20 box centred in a 28&times;28 grid (the way MNIST
 digits are normalised), then 2&times;2-averaged down to 14&times;14 — the
 exact preprocessing the model was trained on. Centre the digit, fill
-the canvas, and use a single stroke where you can. The model was
-retrained with augmentation and synthetic hand-drawn digits (thin
-strokes, open 4s, small-top 8s) after real-browser tests caught it
-misreading 7s, then 4s and 8s as 5 — but it is still a tiny 48-unit
-network, so very unusual styles can still fool it.</p>
+the canvas, and use a single stroke where you can. The demo used to
+run a tiny MLP here, but it was fragile on real hand-drawn digits —
+two augmented retrains still failed a live browser test 0/6 — so it
+now runs a small CNN, whose convolution + pooling are robust to the
+few-pixel shifts and stroke variations of real handwriting.</p>
 
 <p><a href="gpt.html">Try the tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser.</p>
 
@@ -98,6 +99,8 @@ network, so very unusual styles can still fool it.</p>
 <script src="nn.js"></script>
 <script src="script.js"></script>
 <script src="digit_weights.js"></script>
+<script src="cnn_digit_weights.js"></script>
+<script src="cnn_digit.js"></script>
 <script src="digit.js"></script>
 </body>
 </html>

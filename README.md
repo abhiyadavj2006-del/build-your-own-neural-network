@@ -13,7 +13,7 @@ stack — convolutions, recurrence, attention, adaptive optimizers,
 a micrograd-style autograd engine, a working GPT, a GAN, real
 benchmarks on four datasets, and an optional hand-written C
 accelerator — all in plain Python lists, all gradient-checked,
-all measured. **249/249 tests pass.**
+all measured. **257/257 tests pass.**
 
 ## What it can do — measured results
 
@@ -42,31 +42,30 @@ Images downscaled 28×28 → 14×14 by 2×2 block average, pixels / 255.
 |---|---|---|---|
 | **MLP** (`benchmarks/run_mnist.py`) | 196 → 64 (ReLU) → 10 (softmax), CE, SGD lr 0.1, batch 32, 5 epochs | 60,000 train / 10,000 test (full dataset) | **test 96.31% (9,631/10,000), train 96.60%**, 1,935 s |
 | **CNN** (`benchmarks/run_cnn.py`) | 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → flatten (288) → Dense(64, ReLU) → Dense(10, softmax), CE, Adam lr 0.003, batch 32, 4 epochs | 60,000 train / 10,000 test (full dataset) | **test 98.17% (9,817/10,000), train 98.62%**, 1,857 s |
-| **Digit demo model** (`tools/export_digit_model_aug.py`) | 196 → 48 (tanh) → 10 (softmax), SGD lr 0.5, batch 64, 4 epochs | 19,367 augmented train examples | **raw test 92.46% (9,246/10,000), canvas-transformed test 92.50% (9,250/10,000)** |
+| **Digit demo model** (`tools/export_cnn_digit_model.py`) | Tiny CNN 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → Dense(64, ReLU) → Dense(10, softmax), Adam lr 0.003, 3 epochs | 32,570 augmented train examples (20,000 MNIST + mouse-style synthetic) | **raw test 96.87% (9,687/10,000), canvas-transformed test 97.02% (9,702/10,000)** |
 
-The CNN beats the MLP by **+1.86 percentage points on the exact same
-10,000 test images** — a paired comparison (both models trained on the
-full 60,000-image training set), so the win comes from the architecture
-(local 3×3 features + pooling), not from more data. Both result files
-are in `benchmarks/` with full confusion matrices and per-class
-accuracy, and both models were independently re-verified from their
-saved weight files (`tools/verify_full_models.py`): exact matches.
+The benchmark CNN beats the benchmark MLP by **+1.86 percentage
+points on the exact same 10,000 test images** — a paired comparison
+(both models trained on the full 60,000-image training set), so the
+win comes from the architecture (local 3×3 features + pooling), not
+from more data. Both result files are in `benchmarks/` with full
+confusion matrices and per-class accuracy, and both models were
+independently re-verified from their saved weight files
+(`tools/verify_full_models.py`): exact matches.
 
-The digit demo model is the one shipped in the browser demo below.
-Its JavaScript port was measured on the **full 10,000-image test set**
-(`tools/measure_digit_full.py` + `tools/eval_js_digits.js`):
-**92.46% (9,246/10,000)** on plain downscaled images and **92.50%
-(9,250/10,000)** after the canvas bbox transform — the transform the
-browser actually applies to a hand-drawn digit. The earlier real-browser
-defects (a hand-drawn 7 read as 3, then 4 and 8 read as 5) are fixed in
-this model: 7 scores **92.7% raw and 94.6% canvas-transformed** on the
-full test set, and a synthetic mouse-style test (thin strokes, varied
-shapes, 300 digits) scores **99.0%** through the real JS pipeline.
-The JS predictions also match the Python model exactly (20/20 check
-vectors, max probability difference 8.7e-7). The canvas figure is
-1.25 points below the previous weights' 93.75% — an honest trade for
-fixing the hand-drawn 4/8 misreads; the weakest class on canvas
-digits is 8 at 82.9%.
+The CNN replaced the old 196 → 48 MLP demo model after the MLP
+failed a real-browser test 0/6 on hand-drawn digits (4→3, 8→5, 6→0,
+3→0, 7→3) despite scoring 99.0% on a synthetic mouse-style test —
+the synthetic test was circular (trained and tested on strokes from
+the same generator). The CNN wins where it matters: **96.87% raw /
+97.02% canvas on the full 10,000-image test set** (the MLP scored
+92.46% / 92.50%), **99.3% (298/300)** on the mouse-style set and
+**99.2% (496/500)** on a held-out mouse-style set through the real
+JS pipeline. One honest regression on a small 113-variant stroke
+check: the CNN scores 106/113 vs the MLP's 108/113 (a flagged 1
+read as 3, one 4-variant read as 2) — the check is small and noisy,
+and the CNN wins decisively on every large evaluation. Worst digit
+on canvas is 9 at 93.1%.
 
 ### More datasets — Fashion-MNIST & CIFAR-10
 
@@ -280,7 +279,7 @@ This project goes further, in pure Python with no dependencies:
 | More datasets | ❌ | ✅ Fashion-MNIST 76.80%, CIFAR-10 35.60% (subsets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
-| Tests | few | **249, all passing, incl. gradient checks** |
+| Tests | few | **257, all passing, incl. gradient checks** |
 | Browser demo | ❌ | ✅ XOR visualizer + handwritten-digit canvas + GPT text demo |
 
 ## How to run
@@ -317,7 +316,7 @@ python3 benchmarks/run_gan.py           # vanilla GAN on MNIST
 bash src/accel/build.sh                 # builds src/accel/_matmul.so
 python3 benchmarks/accel_bench.py       # measure the speedup yourself
 
-# Run the test suite (249 tests)
+# Run the test suite (257 tests)
 python3 tests/run_tests.py
 ```
 
@@ -335,7 +334,7 @@ Pages site for this repo) and:
   **click anywhere** to classify that point live, hit **Retrain** to
   train a fresh network with a new random seed.
 - **Draw a digit** — draw a digit (0–9) on the canvas and a tiny
-  trained MLP (196 → 48 → 10, trained on 19,367 augmented MNIST
+  CNN (Conv2D + pooling + Dense, trained on 32,570 augmented MNIST
   examples) classifies it live, with top-3 probabilities and a 14×14
   preview of what the network actually sees.
 - **Tiny GPT** (`demo/gpt.html`) — the 107,453-parameter Transformer
@@ -349,11 +348,13 @@ check vectors (see `tools/verify_digit_model.js`), the XOR trainer
 reaches 100% on seed 42 (loss 0.000468) and on 10/10 tested seeds, and
 every DOM id the scripts reference exists in the page. The demo was
 also opened in a real browser: the XOR visualizer worked perfectly,
-and live tests caught real defects (a hand-drawn 7 read as 3 at 99.6%,
-then 4 and 8 read as 5) that the augmented retraining fixed — 7 now
-scores 94.6% on canvas-transformed test digits, and a synthetic
-mouse-style test scores 99.0%. Hand-drawn digits still differ
-from MNIST digits, so live accuracy will be below the 92.46–92.50%
+and live tests caught real defects in the old MLP demo model (a
+hand-drawn 7 read as 3 at 99.6%, then 4 and 8 read as 5, then 0/6
+on a final test) that the CNN model replaced — the CNN scores 97.0%
+on canvas-transformed 7s and 99.3% on a mouse-style test through the
+real JS pipeline. A final live-browser re-test of the CNN demo is
+still the last verification step. Hand-drawn digits still differ
+from MNIST digits, so live accuracy will be below the 96.87–97.02%
 full-test figures.
 
 ## Project structure
@@ -419,8 +420,17 @@ build-your-own-neural-network/
 │   │                            # JS accuracy measurement
 │   ├── eval_js_digits.js        # scores the JS digit model on a
 │   │                            # vector file, headlessly with node
-│   ├── digit_full_test.json     # full-test JS results: raw 92.46%,
+│   ├── digit_full_test.json     # full-test JS results for the old
+│   │                            # MLP demo model: raw 92.46%,
 │   │                            # canvas 92.50% (10,000 images each)
+│   ├── cnn_digit_full_test.json # full-test JS results for the CNN
+│   │                            # demo model: raw 96.87%,
+│   │                            # canvas 97.02% (10,000 images each)
+│   ├── export_cnn_digit_model.py # trains the CNN demo model,
+│   │                            # exports weights to
+│   │                            # demo/cnn_digit_weights.js
+│   ├── eval_cnn_digits.js       # scores the JS CNN digit model
+│   │                            # on a vector file, headlessly
 │   └── verify_full_models.py    # re-verifies the MLP + CNN from
 │                                # their saved weights on the full
 │                                # 10,000-image test set
@@ -444,10 +454,12 @@ build-your-own-neural-network/
 │   ├── test_gan.py          # GAN losses, parameter counts
 │   ├── test_datasets.py     # Fashion-MNIST / CIFAR-10 loaders
 │   ├── test_digit_demo.py   # digit demo model accuracy + JS checks
+│   ├── test_cnn_digit.py    # CNN demo model: forward vs Python,
+│   │                        # full-test + mouse-style accuracy
 │   ├── test_fastmath.py     # flat matmul / im2col equivalence + speed
 │   ├── test_accel.py        # C accelerator (skipped without .so)
 │   ├── test_checkpoint.py   # save / load roundtrip, corruption errors
-│   └── run_tests.py         # run the whole suite (249 tests)
+│   └── run_tests.py         # run the whole suite (257 tests)
 ├── examples/
 │   ├── xor_example.py       # train XOR, print predictions + weights
 │   ├── iris_example.py      # train Iris, print accuracy + confusion
@@ -459,8 +471,11 @@ build-your-own-neural-network/
 │   ├── gpt_weights.js  # trained GPT weights (exported)
 │   ├── nn.js           # the XOR network in JavaScript
 │   ├── script.js       # XOR canvas UI
-│   ├── digit.js        # digit canvas UI + JS inference
-│   └── digit_weights.js # trained digit-model weights (exported)
+│   ├── digit.js        # digit canvas UI + JS inference (CNN)
+│   ├── cnn_digit.js    # CNN forward pass in JavaScript
+│   ├── cnn_digit_weights.js # trained CNN demo weights (exported)
+│   └── digit_weights.js # old MLP demo weights (kept, no longer
+│                        # used by the canvas)
 └── README.md
 ```
 
@@ -473,7 +488,7 @@ build-your-own-neural-network/
   full 10,000-image test set; see `tools/verify_full_models.py`). The
   digit demo model was measured the same way in JavaScript
   (`tools/measure_digit_full.py` + `tools/eval_js_digits.js`):
-  92.46% raw / 92.50% canvas-transformed on the full test set.
+  96.87% raw / 97.02% canvas-transformed on the full test set.
 - **Features are normalised** for Iris (z-score, using training-set
   statistics only) and the split is stratified: 10 flowers of each
   species are held out as the test set (120 train / 30 test).
