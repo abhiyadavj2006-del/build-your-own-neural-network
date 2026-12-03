@@ -32,7 +32,7 @@
     "optimizer": "Adam lr=2e-4 (one per network)"
   },
   "train_subset": 300,
-  "epochs": 2,
+  "epochs": 10,
   "batch_size": 32,
   "learning_rate": 0.0002,
   "latent_dim": 100,
@@ -43,23 +43,105 @@
   "total_parameters": 428561,
   "d_losses_per_epoch": [
     0.540280475252455,
-    0.5363703376380982
+    0.5363703376380982,
+    0.40999995372318027,
+    0.302838694258956,
+    0.36529654735590744,
+    0.5127849136744622,
+    0.455459143887437,
+    0.40312020061155823,
+    0.3485253636626192,
+    0.3559645078241949
   ],
   "g_losses_per_epoch": [
     0.5714104498815116,
-    0.5195427107636345
+    0.5195427107636345,
+    0.7132701398965897,
+    0.9934247589320627,
+    1.01052802162086,
+    0.7206366512537403,
+    0.874732425665975,
+    1.033369762830889,
+    1.1562809592344379,
+    1.1552979444330673
   ],
-  "final_d_loss": 0.5363703376380982,
-  "final_g_loss": 0.5195427107636345,
-  "discriminator_mean_p_real_on_real": 0.9992299535428301,
-  "discriminator_mean_p_real_on_generated": 0.6175867947427172,
-  "fraction_generated_called_real": 0.975,
+  "final_d_loss": 0.3559645078241949,
+  "final_g_loss": 1.1552979444330673,
+  "discriminator_mean_p_real_on_real": 0.9392318936735395,
+  "discriminator_mean_p_real_on_generated": 0.4717699697284409,
+  "fraction_generated_called_real": 0.44,
   "fraction_real_called_real": 1.0,
   "eval_n": 200,
-  "training_time_seconds": 475.08,
-  "total_time_seconds": 509.61,
-  "ms_per_sample": 791.8,
+  "training_time_seconds": 1485.1,
+  "total_time_seconds": 1516.39,
+  "ms_per_sample": 495.0,
   "samples_file": "examples/gan_samples.txt",
   "samples_note": "ASCII-art rendering of real generator outputs; no PNG produced. Short run on a small subset, so samples are expected to be blurry blobs.",
-  "scale_note": "Subset kept small on purpose: pure-Python GAN training costs ~2.7M multiply-adds per sample (~0.5 s/sample measured on this shared machine), so 2,000 images x 3 epochs would take ~1 hour."
+  "scale_note": "Subset kept small on purpose: pure-Python GAN training costs ~2.7M multiply-adds per sample (~0.5 s/sample measured on this shared machine), so 2,000 images x 3 epochs would take ~1 hour.",
+  "previous_run": {
+    "model": "vanilla GAN (Goodfellow et al., 2014)",
+    "dataset": "MNIST",
+    "source_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+    "source_file": "data/mnist.npz",
+    "full_dataset": {
+      "train": 60000,
+      "test": 10000,
+      "image_size": "28x28"
+    },
+    "seed": 42,
+    "architecture": {
+      "generator": [
+        100,
+        256,
+        784
+      ],
+      "generator_activations": [
+        "leaky_relu(0.2)",
+        "tanh"
+      ],
+      "discriminator": [
+        784,
+        256,
+        1
+      ],
+      "discriminator_activations": [
+        "leaky_relu(0.2)",
+        "sigmoid"
+      ],
+      "loss": "binary cross-entropy",
+      "optimizer": "Adam lr=2e-4 (one per network)"
+    },
+    "train_subset": 300,
+    "epochs": 2,
+    "batch_size": 32,
+    "learning_rate": 0.0002,
+    "latent_dim": 100,
+    "hidden_dim": 256,
+    "preprocessing": "pixels scaled to [-1, 1] (tanh range)",
+    "generator_parameters": 227344,
+    "discriminator_parameters": 201217,
+    "total_parameters": 428561,
+    "d_losses_per_epoch": [
+      0.540280475252455,
+      0.5363703376380982
+    ],
+    "g_losses_per_epoch": [
+      0.5714104498815116,
+      0.5195427107636345
+    ],
+    "final_d_loss": 0.5363703376380982,
+    "final_g_loss": 0.5195427107636345,
+    "discriminator_mean_p_real_on_real": 0.9992299535428301,
+    "discriminator_mean_p_real_on_generated": 0.6175867947427172,
+    "fraction_generated_called_real": 0.975,
+    "fraction_real_called_real": 1.0,
+    "eval_n": 200,
+    "training_time_seconds": 475.08,
+    "total_time_seconds": 509.61,
+    "ms_per_sample": 791.8,
+    "samples_file": "examples/gan_samples.txt",
+    "samples_note": "ASCII-art rendering of real generator outputs; no PNG produced. Short run on a small subset, so samples are expected to be blurry blobs.",
+    "scale_note": "Subset kept small on purpose: pure-Python GAN training costs ~2.7M multiply-adds per sample (~0.5 s/sample measured on this shared machine), so 2,000 images x 3 epochs would take ~1 hour."
+  },
+  "longer_run_note": "10 epochs on the same 300-image subset did NOT improve the generator: G loss rose 0.5195 -> 1.1553 and the discriminator now calls only 44% of generated images real (was 97.5% after 2 epochs). D loss fell 0.5364 -> 0.3560. The discriminator is winning; samples remain noise/blobs. More epochs on this tiny subset are not the fix -- the GAN needs more data and/or a better training balance."
 }

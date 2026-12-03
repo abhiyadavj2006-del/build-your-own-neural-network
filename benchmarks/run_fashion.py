@@ -40,6 +40,7 @@ Use --train-n / --test-n / --epochs to change the subsets.
 """
 
 import argparse
+import gc
 import gzip
 import json
 import os
@@ -78,6 +79,8 @@ FASHION_FILES = {
 }
 
 RESULTS_JSON = os.path.join(BENCH_DIR, "fashion_results.json")
+MLP_MODEL_JSON = os.path.join(DATA_DIR, "fashion_mlp_model.json")
+CNN_MODEL_JSON = os.path.join(DATA_DIR, "fashion_cnn_model.json")
 
 SEED = 42
 CLASSES = ["T-shirt/top", "Trouser", "Pullover", "Dress", "Coat",
@@ -274,6 +277,19 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
           f"({time.time() - t0:.1f}s)")
     print(f"  using {len(Xtr)} train / {len(Xte)} test "
           f"(seeded shuffle, seed={seed})")
+    # Build the CNN 3D inputs up front too, then drop the raw 784-int
+    # rows: holding raw + both downscaled sets through hours of training
+    # would waste ~500 MB on this shared box.
+    t0 = time.time()
+    Xtr_c = [downscale_14x14_3d(x_train[i]) for i in cnn_idx]
+    ytr_c = [y_train[i] for i in cnn_idx]
+    Xte_c = [downscale_14x14_3d(x_test[i]) for i in test_idx]
+    print(f"  CNN inputs downscaled to 14x14x1 ({time.time() - t0:.1f}s)")
+    print(f"  using {len(Xtr_c)} train / {len(Xte_c)} test for CNN")
+    del x_train, x_test
+    gc.collect()
+    print(f"  raw images freed (gc collected)")
+    n_train_full, n_test_full = len(y_train), len(y_test)
     net = NeuralNetwork([196, hidden, 10], hidden="relu", output="softmax",
                         loss="ce", seed=seed)
     print(net.summary())
@@ -311,14 +327,30 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
     for c, a in enumerate(mlp_pca):
         print(f"    {c} {CLASSES[c]:<12} {a * 100:5.1f}%")
 
+    # -- save MLP weights (same format as run_mnist.py -> mnist_model.json)
+    mlp_weights = []
+    for layer in net.layers:
+        if isinstance(layer, Dense):
+            mlp_weights.append({"W": layer.W, "b": layer.b})
+    mlp_model = {
+        "dataset": "Fashion-MNIST",
+        "architecture": [196, hidden, 10],
+        "hidden_activation": "relu",
+        "output_activation": "softmax",
+        "loss": "ce",
+        "seed": seed,
+        "preprocessing": "28x28 -> 14x14 by 2x2 block average, pixels / 255",
+        "train_accuracy": mlp_train_acc,
+        "test_accuracy": mlp_test_acc,
+        "layers": mlp_weights,
+    }
+    with open(MLP_MODEL_JSON, "w") as f:
+        json.dump(mlp_model, f)
+    print(f"\n  saved MLP weights -> {MLP_MODEL_JSON} "
+          f"({os.path.getsize(MLP_MODEL_JSON):,} bytes)")
+
     # -- CNN ----------------------------------------------------------------
     print("\n[5/5] CNN model + training + evaluation")
-    t0 = time.time()
-    Xtr_c = [downscale_14x14_3d(x_train[i]) for i in cnn_idx]
-    ytr_c = [y_train[i] for i in cnn_idx]
-    Xte_c = [downscale_14x14_3d(x_test[i]) for i in test_idx]
-    print(f"  downscaled to 14x14x1 ({time.time() - t0:.1f}s)")
-    print(f"  using {len(Xtr_c)} train / {len(Xte_c)} test")
     cnn = TinyCNN(conv_filters=conv_filters, hidden=hidden, seed=seed)
     print(cnn.summary())
     print(f"  epochs={cnn_epochs}  lr={cnn_lr} (Adam)  batch_size={batch_size}")
@@ -352,6 +384,36 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
     for c, a in enumerate(cnn_pca):
         print(f"    {c} {CLASSES[c]:<12} {a * 100:5.1f}%")
 
+    # -- save CNN weights (same format as run_cnn.py -> cnn_model.json)
+    cnn_model = {
+        "dataset": "Fashion-MNIST",
+        "architecture": ("14x14x1 -> Conv2D(%d, 3x3, ReLU) -> MaxPool2D(2x2)"
+                         " -> flatten (%d) -> Dense(%d, ReLU)"
+                         " -> Dense(10, softmax)"
+                         % (conv_filters, cnn.flat_size, hidden)),
+        "conv_filters": conv_filters,
+        "hidden": hidden,
+        "hidden_activation": "relu",
+        "output_activation": "softmax",
+        "loss": "ce",
+        "optimizer": "Adam",
+        "learning_rate": cnn_lr,
+        "batch_size": batch_size,
+        "seed": seed,
+        "preprocessing": "28x28 -> 14x14 by 2x2 block average, pixels / 255",
+        "train_accuracy": cnn_train_acc,
+        "test_accuracy": cnn_test_acc,
+        "layers": {
+            "conv": {"W": cnn.conv.W, "b": cnn.conv.b},
+            "dense1": {"W": cnn.dense1.W, "b": cnn.dense1.b},
+            "dense2": {"W": cnn.dense2.W, "b": cnn.dense2.b},
+        },
+    }
+    with open(CNN_MODEL_JSON, "w") as f:
+        json.dump(cnn_model, f)
+    print(f"\n  saved CNN weights -> {CNN_MODEL_JSON} "
+          f"({os.path.getsize(CNN_MODEL_JSON):,} bytes)")
+
     # -- save results -------------------------------------------------------
     results = {
         "dataset": "Fashion-MNIST",
@@ -363,7 +425,7 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
         "source_note": ("tf-keras-datasets mirror tried 2026-12-02 and "
                         "returns 404 NoSuchKey for fashion_mnist.npz; "
                         "official GitHub IDX.gz files used instead."),
-        "full_dataset": {"train": len(x_train), "test": len(x_test),
+        "full_dataset": {"train": n_train_full, "test": n_test_full,
                          "image_size": "28x28"},
         "classes": CLASSES,
         "seed": seed,
@@ -425,6 +487,32 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
             "evaluation_time_seconds": round(cnn_eval_time, 2),
         },
     }
+    # Keep the earlier subset run on record for honesty: if a previous
+    # fashion_results.json exists, stash its mlp/cnn sections verbatim
+    # under "previous_subset_run" instead of silently overwriting them.
+    previous = None
+    if os.path.exists(RESULTS_JSON):
+        try:
+            with open(RESULTS_JSON) as f:
+                previous = json.load(f)
+        except (ValueError, OSError) as e:
+            print(f"  warning: could not read old {RESULTS_JSON}: {e}")
+    if previous is not None and "previous_subset_run" not in previous:
+        results["previous_subset_run"] = {
+            "note": ("Subset run kept for honesty; the numbers above are "
+                     "the FULL 60,000 train / 10,000 test run."),
+            "mlp": previous.get("mlp"),
+            "cnn": previous.get("cnn"),
+        }
+    elif previous is not None:
+        # A full run was already saved once; keep the original subset
+        # record chained underneath.
+        results["previous_subset_run"] = previous.get("previous_subset_run")
+    results["run_type"] = ("full" if mlp_train_n == 60000
+                           and cnn_train_n == 60000 and test_n == 10000
+                           else "subset")
+    results["weights"] = {"mlp": "data/fashion_mlp_model.json",
+                          "cnn": "data/fashion_cnn_model.json"}
     with open(RESULTS_JSON, "w") as f:
         json.dump(results, f, indent=2)
     print(f"\n  saved results -> {RESULTS_JSON}")

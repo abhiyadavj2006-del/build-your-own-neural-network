@@ -13,7 +13,7 @@ stack — convolutions, recurrence, attention, adaptive optimizers,
 a micrograd-style autograd engine, a working GPT, a GAN, real
 benchmarks on four datasets, and an optional hand-written C
 accelerator — all in plain Python lists, all gradient-checked,
-all measured. **257/257 tests pass.**
+all measured. **268/268 tests pass.**
 
 ## What it can do — measured results
 
@@ -71,14 +71,18 @@ on canvas is 9 at 93.1%.
 
 Same code, harder problems. Fashion-MNIST comes from the official
 GitHub IDX files (the tf-keras mirror returns 404 for it — verified);
-CIFAR-10 from the official toronto.edu tarball. Both are subsets —
-pure Python is slow, and the full runs are honest about it.
+CIFAR-10 from the official toronto.edu tarball. Both now run on the
+FULL datasets — 60,000 train / 10,000 test for Fashion-MNIST,
+50,000 train / 10,000 test for CIFAR-10. Pure Python is slow (the
+CIFAR run took ~2.5 hours), and the numbers below are the full
+measured results, independently re-verified from the saved weights
+(see `tools/verify_new_models.py`).
 
 | Dataset | Model | Data | Result (measured) |
 |---|---|---|---|
-| **Fashion-MNIST** (`benchmarks/run_fashion.py`) | MLP 196 → 64 → 10, SGD, 5 epochs | 5,000 train / 1,000 test | **test 75.80% (758/1,000), train 78.48%** |
-| **Fashion-MNIST** | CNN Conv2D(8, 3×3) → Pool → Dense(64) → 10, Adam, 3 epochs | 2,000 train / 1,000 test | **test 76.80% (768/1,000), train 79.70%** |
-| **CIFAR-10** (`benchmarks/run_cifar10.py`) | CNN Conv2D(8, 3×3) → Pool → Dense(64) → 10, Adam, 3 epochs, flip augmentation | 2,000 train / 500 test (32×32×3 downscaled to 16×16×3) | **test 35.60% (178/500), train 42.05%** — weakest class: dog 1.9% |
+| **Fashion-MNIST** (`benchmarks/run_fashion.py`) | MLP 196 → 64 → 10, SGD, 5 epochs | 60,000 train / 10,000 test (full dataset) | **test 84.85% (8,485/10,000), train 86.25% (51,748/60,000)**, 3,112 s |
+| **Fashion-MNIST** | CNN Conv2D(8, 3×3) → Pool → Dense(64) → 10, Adam, 3 epochs | 60,000 train / 10,000 test (full dataset) | **test 86.43% (8,643/10,000), train 88.12% (52,873/60,000)**, 4,912 s |
+| **CIFAR-10** (`benchmarks/run_cifar10_full.py`) | CNN Conv2D(8, 3×3) → Pool → Dense(64) → 10, Adam, 3 epochs, flip augmentation | 50,000 train / 10,000 test (full dataset, 32×32×3 downscaled to 16×16×3) | **test 52.18% (5,218/10,000), train 53.32% (26,660/50,000)**, 7,897 s — strongest class: ship 84.1%; weakest: dog 20.2% (mostly confused with cat) |
 
 ### Sequence learning
 
@@ -90,13 +94,14 @@ pure Python is slow, and the full runs are honest about it.
 
 | Model | Architecture | Result (measured) |
 |---|---|---|
-| **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 30 steps (~18 min) | Train loss **4.5294 → 3.3436**, val loss **4.6256 → 3.2215** on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are weak after 30 steps — it has only learned local character statistics so far, and greedy decoding outputs mostly spaces. Honest, not hidden. |
-| **Vanilla GAN** (`src/gan.py`, `benchmarks/run_gan.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → 1, **428,561 params**, Adam lr 2e-4, 2 epochs on 300 MNIST images | D loss **0.5403 → 0.5364**, G loss **0.5714 → 0.5195**. The generated samples are noise/blobs, not digits — 600 training samples is barely a start, and ~0.5–0.8 s/sample in pure Python makes the suggested 2,000–5,000-image scale ~1 hour. Sample images are saved as ASCII art in `examples/gan_samples.txt`. |
+| **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`, `benchmarks/run_gpt_300.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 300 steps (~2 h 7 m) | Train loss **4.5294 → 2.4195**, val loss **4.6256 → 2.4438** on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are clearly better than the 30-step run — real words and Shakespeare-like fragments appear — but still mostly garbled, and greedy decoding repeats itself ("thar thar thar"). Honest, not hidden. |
+| **Vanilla GAN** (`src/gan.py`, `benchmarks/run_gan.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → 1, **428,561 params**, Adam lr 2e-4, 10 epochs on 300 MNIST images | D loss **0.5403 → 0.3560**, G loss **0.5714 → 1.1553**. Longer training did NOT help the generator — the discriminator got stronger, the generator loss roughly doubled, and only 44% of generated images fool it now (was 97.5% after 2 epochs). The generated samples are still noise/blobs, not digits — 300 training images is barely a start, and ~0.5–0.8 s/sample in pure Python makes the suggested 2,000–5,000-image scale ~1 hour. More data and better training balance are the fix, not more epochs on this subset. Sample images are saved as ASCII art in `examples/gan_samples.txt`. |
 
 The GPT also runs in the browser: `demo/gpt.html` ships the real
-trained weights (`demo/gpt_weights.js`) and generates text live,
-verified with Node (logits match the Python model to 1.8e-15,
-greedy decoding identical).
+trained weights (`demo/gpt_weights.js`, re-exported from the 300-step
+model) and generates text live, verified with Node
+(`tools/verify_gpt_demo.py`: logits match the Python model to
+1.3e-15, greedy 20-token continuation identical).
 
 ### Optimizers — measured on an ill-conditioned bowl
 
@@ -274,12 +279,12 @@ This project goes further, in pure Python with no dependencies:
 | Adam / RMSprop / schedules | ❌ | ✅ + clipping + early stopping + AdamW + Muon |
 | Model save / load | ❌ | ✅ JSON, bit-identical roundtrip |
 | Autograd engine | ❌ (except micrograd) | ✅ `Value` + `backward()`, max grad-check error 2.1e-10 |
-| GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 3.34, browser demo |
-| GAN | ❌ | ✅ vanilla GAN, real losses, honest sample caveat |
-| More datasets | ❌ | ✅ Fashion-MNIST 76.80%, CIFAR-10 35.60% (subsets, measured) |
+| GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 2.42, val loss 2.44 (300 steps), browser demo |
+| GAN | ❌ | ✅ vanilla GAN, real losses, honest verdict: 10 epochs did not help the generator |
+| More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
-| Tests | few | **257, all passing, incl. gradient checks** |
+| Tests | few | **268, all passing, incl. gradient checks** |
 | Browser demo | ❌ | ✅ XOR visualizer + handwritten-digit canvas + GPT text demo |
 
 ## How to run
@@ -301,22 +306,31 @@ python3 benchmarks/run_mnist.py --quick  # smoke run: ~5 s
 python3 benchmarks/run_cnn.py           # tiny CNN: ~35 min full run
 python3 benchmarks/run_cnn.py --quick   # smoke run: ~2 s
 
-# More datasets (subsets — pure Python is slow, see the caveats)
-python3 benchmarks/run_fashion.py       # Fashion-MNIST MLP + CNN
-python3 benchmarks/run_cifar10.py       # CIFAR-10 CNN (needs numpy
+# More datasets (full runs — pure Python is slow, see the caveats)
+python3 benchmarks/run_fashion.py       # Fashion-MNIST MLP + CNN,
+                                        # full 60,000 / 10,000 (~2.5 h)
+python3 benchmarks/run_cifar10_full.py  # CIFAR-10 CNN, full 50,000 /
+                                        # 10,000 (~2.5 h; needs numpy
                                         # importable ONLY to unpickle the
                                         # official batches; no numpy code
                                         # runs in the model)
+python3 benchmarks/run_cifar10.py       # subset version (2,000 / 500),
+                                        # kept for quick smoke runs
 
 # Generative models
-python3 benchmarks/run_gpt.py           # tiny GPT on Tiny Shakespeare
-python3 benchmarks/run_gan.py           # vanilla GAN on MNIST
+python3 benchmarks/run_gpt.py           # tiny GPT, 30 steps
+python3 benchmarks/run_gpt_300.py       # tiny GPT, 300 steps (~2 h)
+python3 benchmarks/run_gan.py           # vanilla GAN, 10 epochs on
+                                        # 300 MNIST images (~25 min)
+
+# Verify the demo GPT weights against the Python model
+python3 tools/verify_gpt_demo.py       # JS vs Python logits (1.3e-15)
 
 # Optional C accelerator (pure Python stays the default)
 bash src/accel/build.sh                 # builds src/accel/_matmul.so
 python3 benchmarks/accel_bench.py       # measure the speedup yourself
 
-# Run the test suite (257 tests)
+# Run the test suite (268 tests)
 python3 tests/run_tests.py
 ```
 
@@ -392,20 +406,26 @@ build-your-own-neural-network/
 │   │                    # (11.5 MB, not needed to run the core examples)
 │   ├── mnist_model.json # trained MLP weights (96.31% test, full 10k)
 │   ├── cnn_model.json   # trained CNN weights (98.17% test, full 10k)
-│   ├── gpt_model.json   # trained GPT weights (107,453 params)
+│   ├── fashion_mlp_model.json # Fashion MLP weights (84.85% test, full 10k)
+│   ├── fashion_cnn_model.json # Fashion CNN weights (86.43% test, full 10k)
+│   ├── cifar10_model.json # CIFAR-10 CNN weights (52.18% test, full 10k)
+│   ├── gpt_model.json   # trained GPT weights, 30 steps (107,453 params)
+│   ├── gpt_model_300.json # trained GPT weights, 300 steps (val 2.44)
 │   └── tiny_shakespeare.txt # Tiny Shakespeare excerpt (public domain)
 ├── benchmarks/
 │   ├── run_mnist.py       # MLP on MNIST, reproducible, seeded
 │   ├── mnist_results.json # full results: confusion matrix, per-class
 │   ├── run_cnn.py         # tiny CNN on MNIST, reproducible, seeded
 │   ├── cnn_results.json   # full results + MLP comparison
-│   ├── run_fashion.py     # Fashion-MNIST MLP + CNN
+│   ├── run_fashion.py     # Fashion-MNIST MLP + CNN (full 60k/10k)
 │   ├── fashion_results.json
-│   ├── run_cifar10.py     # CIFAR-10 CNN
+│   ├── run_cifar10.py     # CIFAR-10 CNN, subset version (2,000/500)
+│   ├── run_cifar10_full.py # CIFAR-10 CNN, full 50,000/10,000
 │   ├── cifar10_results.json
-│   ├── run_gpt.py         # tiny GPT training
+│   ├── run_gpt.py         # tiny GPT training, 30 steps
+│   ├── run_gpt_300.py     # tiny GPT training, 300 steps
 │   ├── gpt_results.json
-│   ├── run_gan.py         # vanilla GAN training
+│   ├── run_gan.py         # vanilla GAN training, 10 epochs
 │   ├── gan_results.json
 │   ├── run_optimizers.py  # Adam / AdamW / Muon comparison
 │   ├── optimizer_results.json
@@ -435,6 +455,16 @@ build-your-own-neural-network/
 │   │                            # demo/cnn_digit_weights.js
 │   ├── eval_cnn_digits.js       # scores the JS CNN digit model
 │   │                            # on a vector file, headlessly
+│   ├── export_gpt_weights.py # GPT weights -> demo/gpt_weights.js
+│   │                            # (full format: weights + GPT_CHARS +
+│   │                            # num_parameters + window wrapper)
+│   ├── verify_gpt_js.js     # Node check: demo weights == Python model
+│   ├── verify_gpt_demo.py   # JS vs Python GPT logits (1.3e-15) +
+│   │                            # greedy continuation check
+│   ├── gpt_demo_check.js    # Node side of the GPT demo logits check
+│   ├── verify_new_models.py # re-verifies Fashion MLP/CNN, CIFAR CNN
+│   │                            # and GPT from saved weights on the
+│   │                            # full test sets
 │   └── verify_full_models.py    # re-verifies the MLP + CNN from
 │                                # their saved weights on the full
 │                                # 10,000-image test set
@@ -463,7 +493,10 @@ build-your-own-neural-network/
 │   ├── test_fastmath.py     # flat matmul / im2col equivalence + speed
 │   ├── test_accel.py        # C accelerator (skipped without .so)
 │   ├── test_checkpoint.py   # save / load roundtrip, corruption errors
-│   └── run_tests.py         # run the whole suite (257 tests)
+│   ├── test_new_models.py   # full-run models: Fashion/CIFAR weight
+│   │                        # files, CIFAR compact loader, GPT JS
+│   │                        # exporter format
+│   └── run_tests.py         # run the whole suite (268 tests)
 ├── examples/
 │   ├── xor_example.py       # train XOR, print predictions + weights
 │   ├── iris_example.py      # train Iris, print accuracy + confusion
@@ -472,7 +505,8 @@ build-your-own-neural-network/
 │   ├── index.html      # the demo page (XOR + draw-a-digit)
 │   ├── gpt.html        # tiny GPT text-generation demo
 │   ├── gpt.js          # GPT inference in JavaScript
-│   ├── gpt_weights.js  # trained GPT weights (exported)
+│   ├── gpt_weights.js  # trained GPT weights (exported, 300-step model;
+│   │                    # 30-step weights kept at gpt_weights.js.bak30)
 │   ├── nn.js           # the XOR network in JavaScript
 │   ├── script.js       # XOR canvas UI
 │   ├── digit.js        # digit canvas UI + JS inference (CNN)
@@ -489,8 +523,13 @@ build-your-own-neural-network/
   pass another one, so the numbers above are exactly reproducible.
   The MNIST and CNN models were independently re-verified from the
   saved weight files (MLP 96.31%, CNN 98.17% — exact matches on the
-  full 10,000-image test set; see `tools/verify_full_models.py`). The
-  digit demo model was measured the same way in JavaScript
+  full 10,000-image test set; see `tools/verify_full_models.py`).
+  The Fashion (MLP 84.85%, CNN 86.43%), CIFAR (52.18%) and GPT
+  (val loss 2.4438) models were re-verified the same way from their
+  saved weights (`tools/verify_new_models.py`); the GPT demo weights
+  were additionally checked in Node against the Python model
+  (`tools/verify_gpt_demo.py`: logits 1.3e-15, greedy identical).
+  The digit demo model was measured the same way in JavaScript
   (`tools/measure_digit_full.py` + `tools/eval_js_digits.js`):
   96.87% raw / 97.02% canvas-transformed on the full test set.
 - **Features are normalised** for Iris (z-score, using training-set
@@ -512,13 +551,15 @@ build-your-own-neural-network/
   hand-drawn 7 read as 3 at 99.6%) that the augmented retraining
   fixed. It is also verified with Node (syntax, math, DOM wiring,
   JS-vs-Python predictions).
-- **Generative models are honestly weak.** The GPT trained for only
-  30 steps — its samples are near-identical across prompts and
-  greedy decoding outputs mostly spaces. The GAN's samples are
-  noise/blobs, not digits. Both are real, measured, and labelled as
-  what they are: a working start, not a finished generator. More
-  steps and more data would fix both; pure-Python speed is what
-  limits them here.
+- **Generative models are honestly weak.** The GPT trained for 300
+  steps — its samples now contain real words and Shakespeare-like
+  fragments, but are still mostly garbled, and greedy decoding
+  repeats itself. The GAN trained for 10 epochs on 300 images and
+  got *worse* — the discriminator overpowered the generator, and its
+  samples are still noise/blobs, not digits. Both are real, measured,
+  and labelled as what they are: a working start, not a finished
+  generator. More data (and, for the GAN, better training balance)
+  would fix both; pure-Python speed is what limits them here.
 - **CIFAR-10's loader needs NumPy importable** — only to unpickle
   the official batches (they store images as NumPy arrays). The
   arrays are converted to plain Python lists immediately, and no
