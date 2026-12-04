@@ -36,7 +36,15 @@ layer (its derivative is already folded into the loss gradient).
 
 Training alternates one D step and one G step per mini-batch, with
 a separate Adam optimiser (lr 2e-4, the GAN literature default)
-for each network.
+for each network. ``GAN.train()`` also exposes balance knobs --
+``g_steps`` / ``d_steps`` (how many steps of one network per step of
+the other), ``label_smoothing`` (real-image target 1 - smoothing in
+the D step only) and per-network learning rates (``lr_g`` / ``lr_d``,
+either on the constructor or per ``train()`` call) -- all defaulting
+to exactly the behaviour above, so existing code is unaffected.
+``GAN.save_weights()`` / ``GAN.load_weights()`` persist the trained
+networks (architecture + every FastDense W/b) as JSON; see
+``save_weights`` for the format.
 
 Example
 -------
@@ -47,6 +55,7 @@ Example
     img = gan.generate(gan.sample_noise(1)[0])
 """
 
+import json
 import math
 import random
 from operator import mul
@@ -315,23 +324,27 @@ class GAN:
 
     Generator:     latent_dim -> hidden_dim (LeakyReLU) -> image_dim (tanh)
     Discriminator: image_dim -> hidden_dim (LeakyReLU) -> 1 (sigmoid)
-    Both networks use Adam with lr 2e-4 (the GAN literature default).
+    Both networks use Adam with lr 2e-4 (the GAN literature default),
+    unless separate per-network rates are given via ``lr_g`` / ``lr_d``
+    (each falls back to ``lr`` when not given).
     """
 
     def __init__(self, latent_dim=100, hidden_dim=256, image_dim=784,
-                 seed=42, lr=2e-4, alpha=0.2):
+                 seed=42, lr=2e-4, alpha=0.2, lr_g=None, lr_d=None):
         self.latent_dim = latent_dim
         self.hidden_dim = hidden_dim
         self.image_dim = image_dim
         self.seed = seed
         self.lr = lr
         self.alpha = alpha
+        self.lr_g = lr if lr_g is None else lr_g
+        self.lr_d = lr if lr_d is None else lr_d
         self.generator = Generator(latent_dim, hidden_dim, image_dim,
                                    seed=seed, alpha=alpha)
         self.discriminator = Discriminator(image_dim, hidden_dim,
                                            seed=seed + 1, alpha=alpha)
-        self.opt_g = FastAdam(lr=lr)
-        self.opt_d = FastAdam(lr=lr)
+        self.opt_g = FastAdam(lr=self.lr_g)
+        self.opt_d = FastAdam(lr=self.lr_d)
         self.rng = random.Random(seed + 1000)
         self.d_losses = []   # per-epoch average discriminator loss
         self.g_losses = []   # per-epoch average generator loss
@@ -357,10 +370,14 @@ class GAN:
     def summary(self):
         g = self.generator.num_parameters()
         d = self.discriminator.num_parameters()
+        if self.lr_g == self.lr_d == self.lr:
+            lr_part = f"lr={self.lr}"
+        else:
+            lr_part = f"lr_g={self.lr_g} lr_d={self.lr_d}"
         lines = [
             "GAN (vanilla, Goodfellow 2014)  "
             f"latent={self.latent_dim} hidden={self.hidden_dim} "
-            f"image={self.image_dim}  lr={self.lr}  seed={self.seed}",
+            f"image={self.image_dim}  {lr_part}  seed={self.seed}",
             f"  Generator:     {self.latent_dim} -> {self.hidden_dim} "
             f"(LeakyReLU) -> {self.image_dim} (tanh)   {g:,} params",
             f"  Discriminator: {self.image_dim} -> {self.hidden_dim} "
@@ -369,19 +386,116 @@ class GAN:
         ]
         return "\n".join(lines)
 
-    # -- one training step per network --------------------------------------
-    def _train_discriminator_batch(self, real_batch, fake_batch):
-        """One D step on a batch: real images -> 1, fake images -> 0.
+    # -- weights persistence (JSON) -----------------------------------------
+    def save_weights(self, path):
+        """Save the trained G+D weights to ``path`` as JSON.
 
-        Returns the average BCE loss over the batch (real + fake halves).
+        Format (``"format": "gan-weights-v1"``)::
+
+            {
+              "format": "gan-weights-v1",
+              "latent_dim": 100, "hidden_dim": 256, "image_dim": 784,
+              "seed": 42, "alpha": 0.2,
+              "lr": 2e-4, "lr_g": 2e-4, "lr_d": 2e-4,
+              "generator":     {"fc1": {"W": [[...]], "b": [...]},
+                                "fc2": {"W": [[...]], "b": [...]}},
+              "discriminator": {"fc1": {"W": [[...]], "b": [...]},
+                                "fc2": {"W": [[...]], "b": [...]}},
+            }
+
+        Only the architecture, run config and the four FastDense layers'
+        W/b are stored -- enough for ``load_weights()`` to rebuild the
+        networks and re-score them exactly (same ``discriminate`` /
+        ``generate`` outputs for the same inputs). The Adam moment
+        estimates and the RNG state are NOT stored, so a loaded GAN
+        re-scores identically but does not resume training identically.
+        Returns the path written.
+        """
+        data = {
+            "format": "gan-weights-v1",
+            "latent_dim": self.latent_dim,
+            "hidden_dim": self.hidden_dim,
+            "image_dim": self.image_dim,
+            "seed": self.seed,
+            "alpha": self.alpha,
+            "lr": self.lr,
+            "lr_g": self.lr_g,
+            "lr_d": self.lr_d,
+            "generator": {
+                name: {"W": [list(row) for row in layer.W],
+                       "b": list(layer.b)}
+                for name, layer in (("fc1", self.generator.fc1),
+                                    ("fc2", self.generator.fc2))
+            },
+            "discriminator": {
+                name: {"W": [list(row) for row in layer.W],
+                       "b": list(layer.b)}
+                for name, layer in (("fc1", self.discriminator.fc1),
+                                    ("fc2", self.discriminator.fc2))
+            },
+        }
+        with open(path, "w") as f:
+            json.dump(data, f)
+        return path
+
+    @classmethod
+    def load_weights(cls, path):
+        """Rebuild a GAN from a ``save_weights()`` JSON file.
+
+        The architecture, seed and learning rates come from the file;
+        the four FastDense layers' W/b are overwritten with the stored
+        values, so the rebuilt networks score identically to the saved
+        ones. Raises ValueError on an unknown format or a shape
+        mismatch.
+        """
+        with open(path) as f:
+            data = json.load(f)
+        if data.get("format") != "gan-weights-v1":
+            raise ValueError(f"{path}: unknown weights format "
+                             f"{data.get('format')!r}")
+        gan = cls(latent_dim=data["latent_dim"],
+                  hidden_dim=data["hidden_dim"],
+                  image_dim=data["image_dim"],
+                  seed=data.get("seed", 42),
+                  lr=data.get("lr", 2e-4),
+                  alpha=data.get("alpha", 0.2),
+                  lr_g=data.get("lr_g"),
+                  lr_d=data.get("lr_d"))
+        for net_key, net in (("generator", gan.generator),
+                             ("discriminator", gan.discriminator)):
+            for layer_key, layer in (("fc1", net.fc1),
+                                     ("fc2", net.fc2)):
+                saved = data[net_key][layer_key]
+                W = [list(row) for row in saved["W"]]
+                b = list(saved["b"])
+                if (len(W) != layer.out_size
+                        or any(len(row) != layer.in_size for row in W)
+                        or len(b) != layer.out_size):
+                    raise ValueError(
+                        f"{path}: {net_key}.{layer_key} shape mismatch "
+                        f"(stored {len(W)}x{len(W[0]) if W else 0}, "
+                        f"expected {layer.out_size}x{layer.in_size})")
+                layer.W = W
+                layer.b = b
+        return gan
+
+    # -- one training step per network --------------------------------------
+    def _train_discriminator_batch(self, real_batch, fake_batch,
+                                   real_target=1.0, lr=None):
+        """One D step on a batch: real images -> ``real_target``, fake -> 0.
+
+        ``real_target`` is 1.0 by default; label smoothing passes
+        1.0 - smoothing here (D step only -- the G step's fool target
+        stays 1.0). Returns the average BCE loss over the batch
+        (real + fake halves).
         """
         self.discriminator.zero_grad()
         total_loss = 0.0
         count = 0
         for x in real_batch:
             p = self.discriminator.forward(x)[0]
-            total_loss += binary_cross_entropy([p], [1.0])
-            self.discriminator.backward_from_logits([p - 1.0],
+            total_loss += binary_cross_entropy([p], [real_target])
+            self.discriminator.backward_from_logits([p - real_target],
                                                     need_dx=False)
             count += 1
         for x in fake_batch:
@@ -391,10 +505,10 @@ class GAN:
                                                     need_dx=False)
             count += 1
         self._average_grads(self.discriminator.trainable_layers, count)
-        self.opt_d.step(self.discriminator.trainable_layers)
+        self.opt_d.step(self.discriminator.trainable_layers, lr=lr)
         return total_loss / count
 
-    def _train_generator_batch(self, batch_size):
+    def _train_generator_batch(self, batch_size, lr=None):
         """One G step on a batch: fresh fakes, trained to fool D (target 1).
 
         The gradient flows back through D into G's output and then
@@ -412,7 +526,7 @@ class GAN:
             grad_x = self.discriminator.backward_from_logits([p - 1.0])
             self.generator.backward(grad_x)
         self._average_grads(self.generator.trainable_layers, batch_size)
-        self.opt_g.step(self.generator.trainable_layers)
+        self.opt_g.step(self.generator.trainable_layers, lr=lr)
         return total_loss / batch_size
 
     @staticmethod
@@ -428,12 +542,21 @@ class GAN:
                 layer.grad_b[i] /= n
 
     # -- full training -------------------------------------------------------
-    def train(self, X, epochs=3, batch_size=32, verbose=True):
+    def train(self, X, epochs=3, batch_size=32, verbose=True,
+              g_steps=1, d_steps=1, label_smoothing=0.0,
+              lr_g=None, lr_d=None):
         """Train on X: a list of images already scaled to [-1, 1].
 
-        Alternates one D step and one G step per mini-batch. Records the
-        per-epoch average D and G losses in ``self.d_losses`` /
-        ``self.g_losses`` and returns them as ``(d_losses, g_losses)``.
+        Alternates ``d_steps`` D steps and ``g_steps`` G steps per
+        mini-batch (both 1 by default -- exactly the original behaviour).
+        ``label_smoothing`` (default 0.0) turns the D step's real-image
+        target into 1.0 - label_smoothing; the G step's fool target
+        stays 1.0. ``lr_g`` / ``lr_d`` override the per-network Adam
+        learning rates for this call only (default: the rates set on
+        the constructor, i.e. ``lr`` unless ``lr_g`` / ``lr_d`` were
+        given there). Records the per-epoch average D and G losses in
+        ``self.d_losses`` / ``self.g_losses`` and returns them as
+        ``(d_losses, g_losses)``.
         """
         n = len(X)
         if n == 0:
@@ -441,6 +564,16 @@ class GAN:
         if batch_size < 1:
             raise ValueError(f"train: batch_size must be >= 1, "
                              f"got {batch_size}")
+        if g_steps < 1:
+            raise ValueError(f"train: g_steps must be >= 1, got {g_steps}")
+        if d_steps < 1:
+            raise ValueError(f"train: d_steps must be >= 1, got {d_steps}")
+        if not 0.0 <= label_smoothing < 1.0:
+            raise ValueError(f"train: label_smoothing must be in [0, 1), "
+                             f"got {label_smoothing}")
+        eff_lr_g = self.lr_g if lr_g is None else lr_g
+        eff_lr_d = self.lr_d if lr_d is None else lr_d
+        real_target = 1.0 - label_smoothing
         for epoch in range(1, epochs + 1):
             idx = list(range(n))
             self.rng.shuffle(idx)
@@ -450,12 +583,20 @@ class GAN:
             for start in range(0, n, batch_size):
                 batch_idx = idx[start:start + batch_size]
                 real = [X[i] for i in batch_idx]
-                fake = [self.generator.forward(z)
-                        for z in self.sample_noise(len(real))]
-                d_loss = self._train_discriminator_batch(real, fake)
-                g_loss = self._train_generator_batch(len(real))
-                d_sum += d_loss
-                g_sum += g_loss
+                d_loss_sum = 0.0
+                for _ in range(d_steps):
+                    # Fresh fakes per D step (with d_steps=1 this is
+                    # exactly the single fake batch of the old code).
+                    fake = [self.generator.forward(z)
+                            for z in self.sample_noise(len(real))]
+                    d_loss_sum += self._train_discriminator_batch(
+                        real, fake, real_target=real_target, lr=eff_lr_d)
+                g_loss_sum = 0.0
+                for _ in range(g_steps):
+                    g_loss_sum += self._train_generator_batch(
+                        len(real), lr=eff_lr_g)
+                d_sum += d_loss_sum / d_steps
+                g_sum += g_loss_sum / g_steps
                 batches += 1
             d_epoch = d_sum / batches
             g_epoch = g_sum / batches

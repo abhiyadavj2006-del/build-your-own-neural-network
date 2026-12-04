@@ -5,6 +5,19 @@ run_gan.py -- vanilla GAN benchmark on MNIST (from-scratch, stdlib only).
     python3 benchmarks/run_gan.py --quick      # smoke run: 100 images, 1 epoch
     python3 benchmarks/run_gan.py --train-n 500 --epochs 3
 
+Balance knobs (all default to the original behaviour, so an old
+command line reproduces the old run exactly):
+
+    --g-steps N --d-steps N        G / D steps per batch (default 1 each)
+    --label-smoothing S            D-step real target becomes 1 - S
+                                   (G-step fool target stays 1.0)
+    --lr-g R --lr-d R              per-network Adam rates (default: --lr)
+    --out-json PATH --out-samples PATH
+                                   where to write results / ASCII samples
+    --save-weights PATH            save trained G+D weights as JSON
+                                   (format documented in src/gan.py,
+                                   GAN.save_weights)
+
 What it does
 ------------
 1. Loads MNIST from data/mnist.npz (already on disk; downloads it from
@@ -63,7 +76,8 @@ SAMPLES_TXT = os.path.join(EXAMPLES_DIR, "gan_samples.txt")
 SEED = 42
 DEFAULTS = dict(train_n=300, epochs=2, batch_size=32, lr=2e-4,
                 latent_dim=100, hidden_dim=256, n_samples=8,
-                eval_n=200)
+                eval_n=200, g_steps=1, d_steps=1, label_smoothing=0.0,
+                lr_g=None, lr_d=None)
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +156,16 @@ def load_mnist_npz(path=MNIST_NPZ):
 # Preprocessing + ASCII rendering
 # ---------------------------------------------------------------------------
 
+def _display_path(p):
+    """Path as recorded in the results JSON: repo-relative when the file
+    lives under the repo (keeps the default "examples/gan_samples.txt"
+    spelling), otherwise the absolute path as given."""
+    ap = os.path.abspath(p)
+    if ap.startswith(REPO_ROOT + os.sep):
+        return os.path.relpath(ap, REPO_ROOT)
+    return ap
+
+
 def scale_to_tanh(img28):
     """Pixel values 0-255 -> floats in [-1, 1] (matches tanh output)."""
     return [2.0 * (p / 255.0) - 1.0 for p in img28]
@@ -174,7 +198,12 @@ def run(train_n=DEFAULTS["train_n"], epochs=DEFAULTS["epochs"],
         latent_dim=DEFAULTS["latent_dim"],
         hidden_dim=DEFAULTS["hidden_dim"],
         n_samples=DEFAULTS["n_samples"], eval_n=DEFAULTS["eval_n"],
-        seed=SEED):
+        seed=SEED, g_steps=DEFAULTS["g_steps"],
+        d_steps=DEFAULTS["d_steps"],
+        label_smoothing=DEFAULTS["label_smoothing"],
+        lr_g=DEFAULTS["lr_g"], lr_d=DEFAULTS["lr_d"],
+        out_json=RESULTS_JSON, out_samples=SAMPLES_TXT,
+        save_weights=None):
     t_start = time.time()
     print("=" * 64)
     print("Vanilla GAN benchmark -- MNIST, from scratch (stdlib only)")
@@ -211,16 +240,22 @@ def run(train_n=DEFAULTS["train_n"], epochs=DEFAULTS["epochs"],
     # -- model --------------------------------------------------------------
     print("\n[2/4] model")
     gan = GAN(latent_dim=latent_dim, hidden_dim=hidden_dim, image_dim=784,
-              seed=seed, lr=lr)
+              seed=seed, lr=lr, lr_g=lr_g, lr_d=lr_d)
     print(gan.summary())
     print(f"  epochs={epochs}  batch_size={batch_size}  "
           f"train_n={train_n}  ({train_n * epochs} samples total)")
+    print(f"  g_steps={g_steps}  d_steps={d_steps}  "
+          f"label_smoothing={label_smoothing}  "
+          f"lr_g={gan.lr_g}  lr_d={gan.lr_d}")
 
     # -- train --------------------------------------------------------------
     print("\n[3/4] training")
     t0 = time.time()
     d_losses, g_losses = gan.train(Xtr, epochs=epochs,
-                                   batch_size=batch_size, verbose=True)
+                                   batch_size=batch_size, verbose=True,
+                                   g_steps=g_steps, d_steps=d_steps,
+                                   label_smoothing=label_smoothing,
+                                   lr_g=lr_g, lr_d=lr_d)
     train_time = time.time() - t0
     print(f"  training took {train_time:.1f}s "
           f"({train_time / (epochs * len(Xtr)) * 1000:.0f} ms/sample)")
@@ -253,6 +288,9 @@ def run(train_n=DEFAULTS["train_n"], epochs=DEFAULTS["epochs"],
     sample_lines.append("Vanilla GAN on MNIST -- generated samples (ASCII art)")
     sample_lines.append(f"seed={seed}  train_n={train_n}  epochs={epochs}  "
                         f"batch_size={batch_size}  lr={lr}")
+    sample_lines.append(f"g_steps={g_steps}  d_steps={d_steps}  "
+                        f"label_smoothing={label_smoothing}  "
+                        f"lr_g={gan.lr_g}  lr_d={gan.lr_d}")
     sample_lines.append(f"D losses per epoch: "
                         + ", ".join(f"{v:.4f}" for v in d_losses))
     sample_lines.append(f"G losses per epoch: "
@@ -282,10 +320,11 @@ def run(train_n=DEFAULTS["train_n"], epochs=DEFAULTS["epochs"],
                             f"{gan.discriminate(x):.3f}) ---")
         sample_lines.append(render_ascii(x))
     samples_text = "\n".join(sample_lines) + "\n"
-    os.makedirs(EXAMPLES_DIR, exist_ok=True)
-    with open(SAMPLES_TXT, "w") as f:
+    out_dir = os.path.dirname(os.path.abspath(out_samples))
+    os.makedirs(out_dir, exist_ok=True)
+    with open(out_samples, "w") as f:
         f.write(samples_text)
-    print(f"\n  saved ASCII samples -> {SAMPLES_TXT}")
+    print(f"\n  saved ASCII samples -> {out_samples}")
 
     # -- save results -------------------------------------------------------
     total_time = time.time() - t_start
@@ -303,12 +342,18 @@ def run(train_n=DEFAULTS["train_n"], epochs=DEFAULTS["epochs"],
             "discriminator": [784, hidden_dim, 1],
             "discriminator_activations": ["leaky_relu(0.2)", "sigmoid"],
             "loss": "binary cross-entropy",
-            "optimizer": "Adam lr=2e-4 (one per network)",
+            "optimizer": (f"Adam lr_g={gan.lr_g} (generator), "
+                          f"lr_d={gan.lr_d} (discriminator)"),
         },
         "train_subset": train_n,
         "epochs": epochs,
         "batch_size": batch_size,
         "learning_rate": lr,
+        "lr_g": gan.lr_g,
+        "lr_d": gan.lr_d,
+        "g_steps": g_steps,
+        "d_steps": d_steps,
+        "label_smoothing": label_smoothing,
         "latent_dim": latent_dim,
         "hidden_dim": hidden_dim,
         "preprocessing": "pixels scaled to [-1, 1] (tanh range)",
@@ -327,18 +372,29 @@ def run(train_n=DEFAULTS["train_n"], epochs=DEFAULTS["epochs"],
         "training_time_seconds": round(train_time, 2),
         "total_time_seconds": round(total_time, 2),
         "ms_per_sample": round(train_time / (epochs * len(Xtr)) * 1000, 1),
-        "samples_file": "examples/gan_samples.txt",
+        "samples_file": _display_path(out_samples),
         "samples_note": "ASCII-art rendering of real generator outputs; "
                         "no PNG produced. Short run on a small subset, "
                         "so samples are expected to be blurry blobs.",
+        "weights_file": (_display_path(save_weights)
+                         if save_weights else None),
         "scale_note": "Subset kept small on purpose: pure-Python GAN "
                       "training costs ~2.7M multiply-adds per sample "
                       "(~0.5 s/sample measured on this shared machine), "
                       "so 2,000 images x 3 epochs would take ~1 hour.",
     }
-    with open(RESULTS_JSON, "w") as f:
+    j_dir = os.path.dirname(os.path.abspath(out_json))
+    os.makedirs(j_dir, exist_ok=True)
+    with open(out_json, "w") as f:
         json.dump(results, f, indent=2)
-    print(f"  saved results -> {RESULTS_JSON}")
+    print(f"  saved results -> {out_json}")
+
+    # -- save weights -------------------------------------------------------
+    if save_weights:
+        w_dir = os.path.dirname(os.path.abspath(save_weights))
+        os.makedirs(w_dir, exist_ok=True)
+        gan.save_weights(save_weights)
+        print(f"  saved weights -> {save_weights}")
 
     print("\n" + "=" * 64)
     print(f"RESULT  D loss {d_losses[-1]:.4f} (start {d_losses[0]:.4f})  |  "
@@ -360,14 +416,42 @@ def main():
     ap.add_argument("--lr", type=float, default=DEFAULTS["lr"])
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--n-samples", type=int, default=DEFAULTS["n_samples"])
+    ap.add_argument("--g-steps", type=int, default=DEFAULTS["g_steps"],
+                    help="generator steps per discriminator step per batch "
+                         "(default 1)")
+    ap.add_argument("--d-steps", type=int, default=DEFAULTS["d_steps"],
+                    help="discriminator steps per generator step per batch "
+                         "(default 1)")
+    ap.add_argument("--label-smoothing", type=float,
+                    default=DEFAULTS["label_smoothing"],
+                    help="real-image target in the D step becomes "
+                         "1.0 - value; G step fool target stays 1.0 "
+                         "(default 0.0)")
+    ap.add_argument("--lr-g", type=float, default=DEFAULTS["lr_g"],
+                    help="generator Adam lr (default: --lr)")
+    ap.add_argument("--lr-d", type=float, default=DEFAULTS["lr_d"],
+                    help="discriminator Adam lr (default: --lr)")
+    ap.add_argument("--out-json", default=RESULTS_JSON,
+                    help="results JSON path "
+                         "(default benchmarks/gan_results.json)")
+    ap.add_argument("--out-samples", default=SAMPLES_TXT,
+                    help="ASCII samples path "
+                         "(default examples/gan_samples.txt)")
+    ap.add_argument("--save-weights", default=None,
+                    help="save the trained G+D weights as JSON to this path")
     args = ap.parse_args()
+    knobs = dict(g_steps=args.g_steps, d_steps=args.d_steps,
+                 label_smoothing=args.label_smoothing,
+                 lr_g=args.lr_g, lr_d=args.lr_d,
+                 out_json=args.out_json, out_samples=args.out_samples,
+                 save_weights=args.save_weights)
     if args.quick:
         run(train_n=100, epochs=1, batch_size=args.batch_size, lr=args.lr,
-            n_samples=4, eval_n=50, seed=args.seed)
+            n_samples=4, eval_n=50, seed=args.seed, **knobs)
     else:
         run(train_n=args.train_n, epochs=args.epochs,
             batch_size=args.batch_size, lr=args.lr, seed=args.seed,
-            n_samples=args.n_samples)
+            n_samples=args.n_samples, **knobs)
 
 
 if __name__ == "__main__":

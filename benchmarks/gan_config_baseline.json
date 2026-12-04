@@ -1,0 +1,87 @@
+{
+  "model": "vanilla GAN (Goodfellow et al., 2014)",
+  "dataset": "MNIST",
+  "source_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+  "source_file": "data/mnist.npz",
+  "full_dataset": {
+    "train": 60000,
+    "test": 10000,
+    "image_size": "28x28"
+  },
+  "seed": 42,
+  "architecture": {
+    "generator": [
+      100,
+      256,
+      784
+    ],
+    "generator_activations": [
+      "leaky_relu(0.2)",
+      "tanh"
+    ],
+    "discriminator": [
+      784,
+      256,
+      1
+    ],
+    "discriminator_activations": [
+      "leaky_relu(0.2)",
+      "sigmoid"
+    ],
+    "loss": "binary cross-entropy",
+    "optimizer": "Adam lr_g=0.0002 (generator), lr_d=0.0002 (discriminator)"
+  },
+  "train_subset": 2500,
+  "epochs": 10,
+  "batch_size": 32,
+  "learning_rate": 0.0002,
+  "lr_g": 0.0002,
+  "lr_d": 0.0002,
+  "g_steps": 1,
+  "d_steps": 1,
+  "label_smoothing": 0.0,
+  "latent_dim": 100,
+  "hidden_dim": 256,
+  "preprocessing": "pixels scaled to [-1, 1] (tanh range)",
+  "generator_parameters": 227344,
+  "discriminator_parameters": 201217,
+  "total_parameters": 428561,
+  "d_losses_per_epoch": [
+    0.44304744450677824,
+    0.3200625649320833,
+    0.1433934793874295,
+    0.039622585141306454,
+    0.02372528578824338,
+    0.020739558581634485,
+    0.033690118137782964,
+    0.09015434138361934,
+    0.1822339606654909,
+    0.1908891766278811
+  ],
+  "g_losses_per_epoch": [
+    0.8055366078295487,
+    1.4380453208058903,
+    2.6335204908336705,
+    3.4365583213693567,
+    3.6750717229486627,
+    3.732875130483555,
+    3.347280139933642,
+    2.5173314101309616,
+    1.9991034574658277,
+    2.0492380780768022
+  ],
+  "final_d_loss": 0.1908891766278811,
+  "final_g_loss": 2.0492380780768022,
+  "discriminator_mean_p_real_on_real": 0.902524389321887,
+  "discriminator_mean_p_real_on_generated": 0.19716132885391666,
+  "fraction_generated_called_real": 0.005,
+  "fraction_real_called_real": 0.995,
+  "eval_n": 200,
+  "training_time_seconds": 4391.89,
+  "total_time_seconds": 4400.32,
+  "ms_per_sample": 175.7,
+  "samples_file": "examples/gan_samples_baseline.txt",
+  "samples_note": "ASCII-art rendering of real generator outputs; no PNG produced. Short run on a small subset, so samples are expected to be blurry blobs.",
+  "weights_file": "data/gan_baseline_weights.json",
+  "scale_note": "Subset kept small on purpose: pure-Python GAN training costs ~2.7M multiply-adds per sample (~0.5 s/sample measured on this shared machine), so 2,000 images x 3 epochs would take ~1 hour."
+}
