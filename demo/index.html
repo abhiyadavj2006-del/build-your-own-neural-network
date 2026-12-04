@@ -94,6 +94,14 @@ few-pixel shifts and stroke variations of real handwriting.</p>
 
 <p><a href="gpt.html">Try the tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser.</p>
 
+<p><a href="gan.html">Try the vanilla GAN demo →</a> — the generator from
+<code>src/gan.py</code> draws 28&times;28 images live in your browser
+(weights fetched from
+<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>).
+Honest warning on the page: the generator is mode-collapsed, so what it
+draws is bright noise, not digits — it fools the discriminator 85% of
+the time without learning digit shapes.</p>
+
 <p><a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository →</a></p>
 
 <script src="nn.js"></script>

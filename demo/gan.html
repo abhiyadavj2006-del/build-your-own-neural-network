@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vanilla GAN — generate digits (from scratch)</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px;
+         margin: 2em auto; padding: 0 1em; color: #222; line-height: 1.5; }
+  h1 { font-size: 1.5em; margin-bottom: 0.2em; }
+  p { margin: 0.6em 0; }
+  button { font: inherit; padding: 0.45em 1em; margin-right: 0.5em;
+           border: 1px solid #888; border-radius: 6px; background: #fff;
+           cursor: pointer; }
+  button:hover { background: #eee; }
+  button:disabled { opacity: 0.5; cursor: wait; }
+  #status { font-size: 0.95em; color: #444; }
+  code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
+  .caveat { border: 1px solid #c0392b; border-left: 4px solid #c0392b;
+            background: #fdf2f2; padding: 0.6em 0.9em; border-radius: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr);
+          gap: 1em; margin: 1em 0; }
+  .cell { text-align: center; }
+  .cell canvas { width: 112px; height: 112px; image-rendering: pixelated;
+                 border: 1px solid #999; border-radius: 6px;
+                 background: #000; display: block; margin: 0 auto 0.3em; }
+  .cell .dscore { font-size: 0.85em; color: #555; }
+  .legend { font-size: 0.9em; color: #555; }
+  hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
+  #fallback { display: none; margin-top: 1em; }
+</style>
+</head>
+<body>
+<h1>Vanilla GAN — generate digits</h1>
+<p>A vanilla GAN (Goodfellow et al., 2014), trained from scratch in pure
+Python (no numpy, no torch) on 2,000 MNIST images — now generating live
+in your browser. The generator (100 &rarr; 256 LeakyReLU &rarr; 784 tanh)
+turns fresh random noise into a 28&times;28 image; the discriminator
+scores each one. Same weights, same maths as the Python model.</p>
+
+<p class="caveat"><b>Honest caveat — read this first:</b> this generator is
+<b>mode-collapsed</b>. It fools the discriminator 85% of the time, but
+what it draws is bright-noise texture, <b>not recognisable digits</b>
+(measured: mean pairwise cosine similarity of generated samples 0.912,
+vs 0.720 for real digits — the outputs are near-identical to each
+other). This page shows the generator's real outputs, exactly as they
+are. The next step for real digits is an architectural change, not
+more training.</p>
+
+<p id="status">Loading weights from Hugging Face (9.4 MB)…</p>
+
+<p>
+  <button id="go" type="button" disabled>Generate 8 new samples</button>
+</p>
+
+<div class="grid" id="grid"></div>
+<p id="gen-note" class="legend"></p>
+
+<div id="fallback">
+  <p><b>Could not fetch the weights.</b> If you opened this page from
+  <code>file://</code>, your browser may block the cross-origin fetch.
+  You can load the weights yourself instead — pick
+  <code>data/gan_model.json</code> from a local copy of the repo:</p>
+  <input type="file" id="filepick" accept=".json,application/json">
+</div>
+
+<hr>
+<p class="legend">Model: Generator 100 &rarr; 256 (LeakyReLU 0.2) &rarr;
+784 (tanh), Discriminator 784 &rarr; 256 (LeakyReLU 0.2) &rarr; 1
+(sigmoid), <b>428,561 parameters</b>. Training: 12 epochs on 2,000
+MNIST images, g_steps 3, label smoothing 0.1, lr_g 3e-4 / lr_d 1e-4
+(~2 h 40 m). Final D loss <b>0.7329</b>, G loss <b>0.6973</b>
+(near equilibrium, ln 2 &asymp; 0.693); D(real) <b>0.816</b>, D(fake)
+<b>0.685</b> — <b>85% of generated images fool the discriminator</b>.
+Weights: <code>gan_model.json</code> on
+<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>
+(fetched at runtime — the 9.4 MB file is not in the GitHub repo).
+Pixel scale: generator output is in [&minus;1, 1] (tanh range), shown
+as 0&ndash;255 like the training data.</p>
+
+<p><a href="index.html">&larr; Back to the main demo</a> &middot;
+<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Weights on Hugging Face &rarr;</a> &middot;
+<a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository &rarr;</a></p>
+
+<script src="gan.js"></script>
+<script>
+(function () {
+  "use strict";
+  var WEIGHTS_URL =
+    "https://huggingface.co/Abhi-yadav1/gan-mnist/resolve/main/gan_model.json";
+  var status = document.getElementById("status");
+  var go = document.getElementById("go");
+  var grid = document.getElementById("grid");
+  var genNote = document.getElementById("gen-note");
+  var fallback = document.getElementById("fallback");
+  var filepick = document.getElementById("filepick");
+  var model = null;
+  var N_SAMPLES = 8;
+
+  function buildGrid() {
+    grid.innerHTML = "";
+    for (var i = 0; i < N_SAMPLES; i++) {
+      var cell = document.createElement("div");
+      cell.className = "cell";
+      var cv = document.createElement("canvas");
+      cv.width = 28; cv.height = 28;
+      var cap = document.createElement("div");
+      cap.className = "dscore";
+      cell.appendChild(cv);
+      cell.appendChild(cap);
+      grid.appendChild(cell);
+    }
+  }
+
+  function drawSamples() {
+    var cells = grid.children;
+    var t0 = performance.now();
+    for (var i = 0; i < N_SAMPLES; i++) {
+      var z = GANJS.sampleNoise(model.latentDim);
+      var img = GANJS.generate(model, z);
+      var p = GANJS.discriminate(model, img);
+      var px = GANJS.toPixels(img);
+      var cv = cells[i].querySelector("canvas");
+      var ctx = cv.getContext("2d");
+      var im = ctx.createImageData(28, 28);
+      for (var k = 0; k < 784; k++) {
+        im.data[k * 4] = px[k];
+        im.data[k * 4 + 1] = px[k];
+        im.data[k * 4 + 2] = px[k];
+        im.data[k * 4 + 3] = 255;
+      }
+      ctx.putImageData(im, 0, 0);
+      cells[i].querySelector(".dscore").textContent =
+        "D says P(real) = " + p.toFixed(2);
+    }
+    var secs = ((performance.now() - t0) / 1000).toFixed(2);
+    genNote.textContent = "8 fresh samples in " + secs + "s. These are " +
+      "the generator's actual outputs — bright noise textures, not " +
+      "digits. The D score shows how often the discriminator is fooled.";
+  }
+
+  function ready() {
+    status.textContent = "Ready — model loaded in your browser " +
+      "(" + model.params.toLocaleString() + " parameters).";
+    go.disabled = false;
+    buildGrid();
+    drawSamples();
+  }
+
+  function loadFailed(err) {
+    status.textContent = "Could not fetch the weights from Hugging " +
+      "Face: " + err.message;
+    fallback.style.display = "block";
+  }
+
+  function loadFromData(data) {
+    try {
+      model = GANJS.loadWeights(data);
+      ready();
+    } catch (e) {
+      loadFailed(e);
+    }
+  }
+
+  fetch(WEIGHTS_URL)
+    .then(function (resp) {
+      if (!resp.ok) {
+        throw new Error("HTTP " + resp.status + " " + resp.statusText);
+      }
+      return resp.json();
+    })
+    .then(loadFromData)
+    .catch(loadFailed);
+
+  filepick.addEventListener("change", function () {
+    var f = filepick.files[0];
+    if (!f) return;
+    status.textContent = "Loading weights from " + f.name + "…";
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        loadFromData(JSON.parse(reader.result));
+      } catch (e) {
+        loadFailed(e);
+      }
+    };
+    reader.onerror = function () { loadFailed(new Error("could not read file")); };
+    reader.readAsText(f);
+  });
+
+  go.addEventListener("click", function () {
+    if (!model) return;
+    go.disabled = true;
+    status.textContent = "Generating…";
+    setTimeout(function () {
+      drawSamples();
+      status.textContent = "Ready — model loaded in your browser.";
+      go.disabled = false;
+    }, 30);
+  });
+})();
+</script>
+</body>
+</html>

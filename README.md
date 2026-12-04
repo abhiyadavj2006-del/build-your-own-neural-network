@@ -13,7 +13,7 @@ stack — convolutions, recurrence, attention, adaptive optimizers,
 a micrograd-style autograd engine, a working GPT, a GAN, real
 benchmarks on four datasets, and an optional hand-written C
 accelerator — all in plain Python lists, all gradient-checked,
-all measured. **277/277 tests pass.**
+all measured. **282/282 tests pass.**
 
 ## What it can do — measured results
 
@@ -95,7 +95,7 @@ measured results, independently re-verified from the saved weights
 | Model | Architecture | Result (measured) |
 |---|---|---|
 | **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`, `benchmarks/run_gpt_300.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 300 steps (~2 h 7 m) | Train loss **4.5294 → 2.4195**, val loss **4.6256 → 2.4438** on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are clearly better than the 30-step run — real words and Shakespeare-like fragments appear — but still mostly garbled, and greedy decoding repeats itself ("thar thar thar"). Honest, not hidden. |
-| **Vanilla GAN** (`src/gan.py`, `benchmarks/run_gan_resumable.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → 1, **428,561 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, 12 epochs on 2,000 MNIST images (~2 h 40 m training) | D loss **1.5644 → 0.7329**, G loss **0.1059 → 0.6973**, D(real) **0.816**, D(fake) **0.685** — **85% of generated images fool the discriminator** (was 44% after the old 10-epoch run on 300 images). Equilibrium reached, but the samples are mode-collapsed bright-noise textures with no recognisable digit — fooling the discriminator is not the same as learning digits. A 3-config search (baseline / A / B) picked these balance knobs; the next lever is architectural / diversity, not more epochs. Re-verified from the saved weights (`tools/verify_gan.py`: D(real) exact, fool 86% on a fresh noise draw). Sample images are saved as ASCII art in `examples/gan_samples_final.txt`. |
+| **Vanilla GAN** (`src/gan.py`, `benchmarks/run_gan_resumable.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → 1, **428,561 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, 12 epochs on 2,000 MNIST images (~2 h 40 m training) | D loss **1.5644 → 0.7329**, G loss **0.1059 → 0.6973**, D(real) **0.816**, D(fake) **0.685** — **85% of generated images fool the discriminator** (was 44% after the old 10-epoch run on 300 images). Equilibrium reached, but the samples are mode-collapsed bright-noise textures with no recognisable digit — fooling the discriminator is not the same as learning digits. A 3-config search (baseline / A / B) picked these balance knobs; the next lever is architectural / diversity, not more epochs. Re-verified from the saved weights (`tools/verify_gan.py`: D(real) exact, fool 86% on a fresh noise draw). Sample images are saved as ASCII art in `examples/gan_samples_final.txt`. The generator also runs in the browser: `demo/gan.html` fetches the real trained weights from [Hugging Face](https://huggingface.co/Abhi-yadav1/gan-mnist) and generates live, with the mode-collapse caveat stated on the page. |
 
 The GPT also runs in the browser: `demo/gpt.html` ships the real
 trained weights (`demo/gpt_weights.js`, re-exported from the 300-step
@@ -284,7 +284,7 @@ This project goes further, in pure Python with no dependencies:
 | More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
-| Tests | few | **277, all passing, incl. gradient checks** |
+| Tests | few | **282, all passing, incl. gradient checks** |
 | Browser demo | ❌ | ✅ XOR visualizer + handwritten-digit canvas + GPT text demo |
 
 ## How to run
@@ -329,6 +329,10 @@ python3 benchmarks/run_gan_resumable.py # vanilla GAN, resumable:
 # Verify the demo GPT weights against the Python model
 python3 tools/verify_gpt_demo.py       # JS vs Python logits (1.3e-15)
 
+# Verify the demo GAN weights against the Python model (JS vs Python:
+# pixels exact, D scores identical on fixed noise)
+python3 tests/test_demo_gan.py         # also checks demo/gan.html
+
 # Re-verify the final GAN from its saved weights (no retraining)
 python3 tools/verify_gan.py           # D(real) exact, fool rate,
                                         # mode-collapse check
@@ -337,7 +341,7 @@ python3 tools/verify_gan.py           # D(real) exact, fool rate,
 bash src/accel/build.sh                 # builds src/accel/_matmul.so
 python3 benchmarks/accel_bench.py       # measure the speedup yourself
 
-# Run the test suite (277 tests)
+# Run the test suite (282 tests)
 python3 tests/run_tests.py
 ```
 
@@ -362,6 +366,14 @@ Pages site for this repo) and:
   from `src/gpt.py`, with its real trained weights, generating text
   live in your browser. Samples are weak after only 30 training
   steps — the page says so.
+- **Vanilla GAN** (`demo/gan.html`) — the generator from `src/gan.py`,
+  generating 28&times;28 images live in your browser with its real
+  trained weights, fetched at runtime from
+  [Hugging Face](https://huggingface.co/Abhi-yadav1/gan-mnist) (the
+  9.4 MB weights file is not in this repo). The page states the honest
+  caveat: the generator is mode-collapsed and draws bright noise, not
+  digits — it fools the discriminator 85% of the time without learning
+  digit shapes.
 
 The JS was verified with Node: `node --check` passes on every JS file,
 the digit model's JS predictions match the Python model on the 20
@@ -481,6 +493,8 @@ build-your-own-neural-network/
 │   ├── verify_gan.py        # re-verifies the final GAN from its
 │   │                            # saved weights (D(real) exact, fool
 │   │                            # rate + mode-collapse check)
+│   ├── gan_demo_check.js    # Node side of the GAN demo check
+│   │                            # (JS vs Python pixels + D scores)
 │   └── verify_full_models.py    # re-verifies the MLP + CNN from
 │                                # their saved weights on the full
 │                                # 10,000-image test set
@@ -505,6 +519,7 @@ build-your-own-neural-network/
 │   │                        # saved-weights re-verification
 │   ├── test_gan_resume.py   # resumable GAN training: bit-identical
 │   │                        # resume (2 tests)
+│   ├── test_demo_gan.py     # GAN demo page + JS port vs Python
 │   ├── test_datasets.py     # Fashion-MNIST / CIFAR-10 loaders
 │   ├── test_digit_demo.py   # digit demo model accuracy + JS checks
 │   ├── test_cnn_digit.py    # CNN demo model: forward vs Python,
@@ -515,7 +530,7 @@ build-your-own-neural-network/
 │   ├── test_new_models.py   # full-run models: Fashion/CIFAR weight
 │   │                        # files, CIFAR compact loader, GPT JS
 │   │                        # exporter format
-│   └── run_tests.py         # run the whole suite (277 tests)
+│   └── run_tests.py         # run the whole suite (282 tests)
 ├── examples/
 │   ├── xor_example.py       # train XOR, print predictions + weights
 │   ├── iris_example.py      # train Iris, print accuracy + confusion
@@ -534,6 +549,9 @@ build-your-own-neural-network/
 │   ├── digit.js        # digit canvas UI + JS inference (CNN)
 │   ├── cnn_digit.js    # CNN forward pass in JavaScript
 │   ├── cnn_digit_weights.js # trained CNN demo weights (exported)
+│   ├── gan.html        # vanilla GAN demo (weights fetched from
+│   │                    # Hugging Face at runtime)
+│   ├── gan.js          # GAN generator + discriminator in JavaScript
 │   └── digit_weights.js # old MLP demo weights (kept, no longer
 │                        # used by the canvas)
 └── README.md
