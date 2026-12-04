@@ -13,7 +13,23 @@ stack — convolutions, recurrence, attention, adaptive optimizers,
 a micrograd-style autograd engine, a working GPT, a GAN, real
 benchmarks on four datasets, and an optional hand-written C
 accelerator — all in plain Python lists, all gradient-checked,
-all measured. **282/282 tests pass.**
+all measured. **288/288 tests pass.**
+
+## Try it live — no install
+
+- **Browser demos:** https://abhiyadavj2006-del.github.io/build-your-own-neural-network/demo/
+  — draw a digit and watch a tiny CNN read it, click the XOR visualizer,
+  generate GPT text, and generate GAN images, all in your browser.
+- **Trained GAN weights:** https://huggingface.co/Abhi-yadav1/gan-mnist
+  (the GAN demo fetches them from here at runtime).
+- **Clone and run it yourself:**
+  ```bash
+  git clone https://github.com/abhiyadavj2006-del/build-your-own-neural-network.git
+  cd build-your-own-neural-network
+  python3 src/train.py   # XOR 100% + Iris 100% test, a few seconds
+  ```
+  Python 3.8+ — nothing to install (standard library only; see the
+  CIFAR-10 note below for the one exception).
 
 ## What it can do — measured results
 
@@ -194,7 +210,7 @@ were missing — now it is here, in 264 lines.
   ctypes) with a build script (`build.sh`). Pure Python stays the
   default reference; the C tier is clearly labelled optional, and
   every test passes both ways. Measured speedups vary with machine
-  load: **~40–105×** on 200×200 matmul, **~65–93×** on 500×500.
+  load: **~40–105×** on 200×200 matmul, **~65–106×** on 500×500.
   A single tiny MLP step is only ~1.3× faster — ctypes overhead
   dominates at that size, and the README says so. The `.so` is a
   build artifact, never committed. The algorithm is ours, the C is
@@ -284,7 +300,7 @@ This project goes further, in pure Python with no dependencies:
 | More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
-| Tests | few | **282, all passing, incl. gradient checks** |
+| Tests | few | **288, all passing, incl. gradient checks** |
 | Browser demo | ❌ | ✅ XOR visualizer + handwritten-digit canvas + GPT text demo |
 
 ## How to run
@@ -307,8 +323,15 @@ python3 benchmarks/run_cnn.py           # tiny CNN: ~35 min full run
 python3 benchmarks/run_cnn.py --quick   # smoke run: ~2 s
 
 # More datasets (full runs — pure Python is slow, see the caveats)
-python3 benchmarks/run_fashion.py       # Fashion-MNIST MLP + CNN,
+# NOTE: run_fashion.py defaults to a subset; the full run needs the
+# flags below. Smoke runs (--quick, or smaller --train-n) print their
+# results but never overwrite the shipped models or results files —
+# only a full run with default settings saves. (A smoke run once wiped
+# the shipped 96.31% MNIST model; the guard exists so it cannot
+# happen again.)
+python3 benchmarks/run_fashion.py --mlp-train-n 60000 --cnn-train-n 60000 --test-n 10000  # Fashion-MNIST MLP + CNN,
                                         # full 60,000 / 10,000 (~2.5 h)
+python3 benchmarks/run_fashion.py --quick  # smoke run (fast, nothing saved)
 python3 benchmarks/run_cifar10_full.py  # CIFAR-10 CNN, full 50,000 /
                                         # 10,000 (~2.5 h; needs numpy
                                         # importable ONLY to unpickle the
@@ -341,7 +364,7 @@ python3 tools/verify_gan.py           # D(real) exact, fool rate,
 bash src/accel/build.sh                 # builds src/accel/_matmul.so
 python3 benchmarks/accel_bench.py       # measure the speedup yourself
 
-# Run the test suite (282 tests)
+# Run the test suite (288 tests)
 python3 tests/run_tests.py
 ```
 
@@ -469,6 +492,20 @@ build-your-own-neural-network/
 │   │                            # JS accuracy measurement
 │   ├── eval_js_digits.js        # scores the JS digit model on a
 │   │                            # vector file, headlessly with node
+│   ├── eval_mouse_style.js      # scores the mouse-style set through
+│   │                            # the real JS digit pipeline (node)
+│   ├── eval_cnn_mouse_style.js  # same, for the CNN demo model
+│   ├── verify_all_digits.js     # canvas bbox transform shared by
+│   │                            # the JS digit evaluators
+│   ├── mouse_style_test.py      # Python scorer for the mouse-style
+│   │                            # sets (the suite runs the JS one too)
+│   ├── synth_digits.py          # synthetic mouse-style digit generator
+│   ├── mouse_style_vectors.json # 300 synthetic stroke digits
+│   ├── mouse_style_heldout_vectors.json # 500 held-out stroke digits
+│   ├── cnn_digit_check_vectors.json # 20 vectors for the JS↔Python
+│   │                            # CNN forward check
+│   ├── digit_all_digits_vectors.json # check vectors for the old
+│   │                            # MLP demo model
 │   ├── digit_full_test.json     # full-test JS results for the old
 │   │                            # MLP demo model: raw 92.46%,
 │   │                            # canvas 92.50% (10,000 images each)
@@ -530,7 +567,12 @@ build-your-own-neural-network/
 │   ├── test_new_models.py   # full-run models: Fashion/CIFAR weight
 │   │                        # files, CIFAR compact loader, GPT JS
 │   │                        # exporter format
-│   └── run_tests.py         # run the whole suite (282 tests)
+│   ├── test_save_guard.py   # --quick / subset runs must never
+│   │                        # overwrite the shipped full-run models
+│   │                        # + results (regression test for a real
+│   │                        # incident: a smoke run once wiped the
+│   │                        # 96.31% MNIST model)
+│   └── run_tests.py         # run the whole suite (288 tests)
 ├── examples/
 │   ├── xor_example.py       # train XOR, print predictions + weights
 │   ├── iris_example.py      # train Iris, print accuracy + confusion
@@ -543,7 +585,8 @@ build-your-own-neural-network/
 │   ├── gpt.html        # tiny GPT text-generation demo
 │   ├── gpt.js          # GPT inference in JavaScript
 │   ├── gpt_weights.js  # trained GPT weights (exported, 300-step model;
-│   │                    # 30-step weights kept at gpt_weights.js.bak30)
+│   │                    # 30-step weights kept locally at
+│   │                    # gpt_weights.js.bak30 — local backup, not in the repo)
 │   ├── nn.js           # the XOR network in JavaScript
 │   ├── script.js       # XOR canvas UI
 │   ├── digit.js        # digit canvas UI + JS inference (CNN)
@@ -609,7 +652,12 @@ build-your-own-neural-network/
   NumPy code runs in the model, training, or evaluation. Everything
   else in this project is standard library only.
 - **C accelerator speedups vary with machine load.** Matmul
-  speedups of ~40–105× (200×200) and ~65–93× (500×500) were
+  speedups of ~40–105× (200×200) and ~65–106× (500×500) were
   measured on different runs of the same machine; a single tiny
   MLP step gains only ~1.3×. Run `benchmarks/accel_bench.py`
   yourself — it prints the numbers for your machine.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Free to use, copy, modify and share;
+keep the copyright notice.

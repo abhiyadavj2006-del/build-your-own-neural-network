@@ -6,3 +6,13 @@ data/mnist.npz
 data/fashion/
 data/cifar-10-python.tar.gz
 data/cifar-10-batches-py/
+# Large local-only GAN weights (hosted on Hugging Face, not in this repo)
+data/gan_model.json
+data/gan_*_weights.json
+data/gan_final_checkpoint.json
+# Local staging for Hugging Face uploads
+hf-upload/
+# Backups and run logs (local only)
+*.bak
+*.bak30
+*.log

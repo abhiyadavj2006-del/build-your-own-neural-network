@@ -290,6 +290,14 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
     gc.collect()
     print(f"  raw images freed (gc collected)")
     n_train_full, n_test_full = len(y_train), len(y_test)
+    # Full-run guard (used by the save section below): only a run on
+    # the full 60,000 / 10,000 with default epoch counts may overwrite
+    # the shipped models + results. Computed here because the raw
+    # images were just freed and x_train/x_test no longer exist.
+    full_run = (mlp_train_n >= n_train_full and cnn_train_n >= n_train_full
+                and test_n >= n_test_full
+                and mlp_epochs == DEFAULTS["mlp_epochs"]
+                and cnn_epochs == DEFAULTS["cnn_epochs"])
     net = NeuralNetwork([196, hidden, 10], hidden="relu", output="softmax",
                         loss="ce", seed=seed)
     print(net.summary())
@@ -327,7 +335,10 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
     for c, a in enumerate(mlp_pca):
         print(f"    {c} {CLASSES[c]:<12} {a * 100:5.1f}%")
 
-    # -- save MLP weights (same format as run_mnist.py -> mnist_model.json)
+    # -- save MLP weights (full runs only; same format as run_mnist.py)
+    # See the full_run guard computed after the data load: the defaults
+    # here are a subset, so a plain or --quick run must never overwrite
+    # the shipped full-run models + results.
     mlp_weights = []
     for layer in net.layers:
         if isinstance(layer, Dense):
@@ -344,10 +355,14 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
         "test_accuracy": mlp_test_acc,
         "layers": mlp_weights,
     }
-    with open(MLP_MODEL_JSON, "w") as f:
-        json.dump(mlp_model, f)
-    print(f"\n  saved MLP weights -> {MLP_MODEL_JSON} "
-          f"({os.path.getsize(MLP_MODEL_JSON):,} bytes)")
+    if full_run:
+        with open(MLP_MODEL_JSON, "w") as f:
+            json.dump(mlp_model, f)
+        print(f"\n  saved MLP weights -> {MLP_MODEL_JSON} "
+              f"({os.path.getsize(MLP_MODEL_JSON):,} bytes)")
+    else:
+        print("\n  (subset/quick run: MLP weights NOT saved — only a full "
+              "run with default epochs updates the shipped model)")
 
     # -- CNN ----------------------------------------------------------------
     print("\n[5/5] CNN model + training + evaluation")
@@ -409,10 +424,14 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
             "dense2": {"W": cnn.dense2.W, "b": cnn.dense2.b},
         },
     }
-    with open(CNN_MODEL_JSON, "w") as f:
-        json.dump(cnn_model, f)
-    print(f"\n  saved CNN weights -> {CNN_MODEL_JSON} "
-          f"({os.path.getsize(CNN_MODEL_JSON):,} bytes)")
+    if full_run:
+        with open(CNN_MODEL_JSON, "w") as f:
+            json.dump(cnn_model, f)
+        print(f"\n  saved CNN weights -> {CNN_MODEL_JSON} "
+              f"({os.path.getsize(CNN_MODEL_JSON):,} bytes)")
+    else:
+        print("  (subset/quick run: CNN weights NOT saved — only a full "
+              "run with default epochs updates the shipped model)")
 
     # -- save results -------------------------------------------------------
     results = {
@@ -513,9 +532,13 @@ def run(mlp_train_n=DEFAULTS["mlp_train_n"],
                            else "subset")
     results["weights"] = {"mlp": "data/fashion_mlp_model.json",
                           "cnn": "data/fashion_cnn_model.json"}
-    with open(RESULTS_JSON, "w") as f:
-        json.dump(results, f, indent=2)
-    print(f"\n  saved results -> {RESULTS_JSON}")
+    if full_run:
+        with open(RESULTS_JSON, "w") as f:
+            json.dump(results, f, indent=2)
+        print(f"\n  saved results -> {RESULTS_JSON}")
+    else:
+        print("  (subset/quick run: results NOT saved — only a full run "
+              "with default epochs updates the shipped results)")
 
     print("\n" + "=" * 64)
     print(f"RESULT  Fashion-MNIST MLP test accuracy: "

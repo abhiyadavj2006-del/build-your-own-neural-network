@@ -473,7 +473,14 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
     for c, a in enumerate(pca):
         print(f"    {c} {CLASSES[c]:<12} {a * 100:5.1f}%")
 
-    # -- save results -------------------------------------------------------
+    # -- save results (full runs only) --------------------------------------
+    # This is the subset script: its defaults (2,000 train / 500 test)
+    # must never overwrite the shipped full-run record in
+    # benchmarks/cifar10_results.json (52.18% on the full 10,000-image
+    # test set). Only a run on the full dataset with the default epoch
+    # count saves anything. Use run_cifar10_full.py for the full run.
+    full_run = (train_n >= len(x_train) and test_n >= len(x_test)
+                and epochs == DEFAULTS["epochs"])
     results = {
         "dataset": "CIFAR-10",
         "source_url": CIFAR_URL,
@@ -521,9 +528,13 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
         "training_time_seconds": round(train_time, 2),
         "evaluation_time_seconds": round(eval_time, 2),
     }
-    with open(RESULTS_JSON, "w") as f:
-        json.dump(results, f, indent=2)
-    print(f"\n  saved results -> {RESULTS_JSON}")
+    if full_run:
+        with open(RESULTS_JSON, "w") as f:
+            json.dump(results, f, indent=2)
+        print(f"\n  saved results -> {RESULTS_JSON}")
+    else:
+        print("\n  (subset/quick run: results NOT saved — only a full run "
+              "with default epochs updates the shipped results)")
 
     print("\n" + "=" * 64)
     print(f"RESULT  CIFAR-10 test accuracy: {test_acc * 100:.2f}% "

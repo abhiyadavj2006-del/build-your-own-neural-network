@@ -18,7 +18,9 @@ What it does
 4. Reports REAL measured initial/final train and validation loss,
    wall-clock time and generated text samples, and saves:
      data/gpt_model.json          -- trained weights (plain JSON)
-     benchmarks/gpt_results.json  -- every number + the exact config
+     benchmarks/gpt_results_30step.json -- every number + the exact
+       config (the 300-step record lives in benchmarks/gpt_results.json,
+       written by run_gpt_300.py -- this script must never overwrite it)
 
 Deterministic: fixed seed (42) everywhere; the seed is printed.
 
@@ -156,7 +158,7 @@ def main():
         "total_wall_seconds": round(wall_seconds, 1),
         "samples": samples,
     }
-    results_path = os.path.join(HERE, "gpt_results.json")
+    results_path = os.path.join(HERE, "gpt_results_30step.json")
     with open(results_path, "w") as f:
         json.dump(results, f, indent=2)
     print(f"saved results to {results_path}")

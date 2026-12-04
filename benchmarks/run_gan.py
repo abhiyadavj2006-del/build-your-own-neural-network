@@ -29,7 +29,10 @@ What it does
    Adam lr 2e-4, alternating D/G steps).
 4. Prints the REAL per-epoch D/G loss curves, measures how well the
    discriminator separates real from generated images, and saves:
-     benchmarks/gan_results.json -- config, seed, loss curves, wall-clock
+     benchmarks/gan_results_10ep.json -- config, seed, loss curves,
+       wall-clock (the final 12-epoch record lives in
+       benchmarks/gan_results.json, written by run_gan_resumable.py --
+       this script must never overwrite it)
      examples/gan_samples.txt    -- generated 28x28 images as ASCII art
                                     (plus two real images for comparison)
 
@@ -70,7 +73,7 @@ EXAMPLES_DIR = os.path.join(REPO_ROOT, "examples")
 
 MNIST_URL = "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz"
 MNIST_NPZ = os.path.join(DATA_DIR, "mnist.npz")
-RESULTS_JSON = os.path.join(BENCH_DIR, "gan_results.json")
+RESULTS_JSON = os.path.join(BENCH_DIR, "gan_results_10ep.json")
 SAMPLES_TXT = os.path.join(EXAMPLES_DIR, "gan_samples.txt")
 
 SEED = 42
@@ -433,7 +436,7 @@ def main():
                     help="discriminator Adam lr (default: --lr)")
     ap.add_argument("--out-json", default=RESULTS_JSON,
                     help="results JSON path "
-                         "(default benchmarks/gan_results.json)")
+                         "(default benchmarks/gan_results_10ep.json)")
     ap.add_argument("--out-samples", default=SAMPLES_TXT,
                     help="ASCII samples path "
                          "(default examples/gan_samples.txt)")

@@ -429,7 +429,12 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
     print("  per-class test accuracy (%):")
     print("       " + " ".join(f"{a * 100:4.1f}" for a in pca))
 
-    # -- save model ---------------------------------------------------------
+    # -- save model (full runs only) ----------------------------------------
+    # A --quick or subset run must never overwrite the shipped full-run
+    # model + results (a smoke run once did exactly that). Only a run on
+    # the full dataset with the default epoch count saves anything.
+    full_run = (train_n >= len(x_train) and test_n >= len(x_test)
+                and epochs == DEFAULTS["epochs"])
     model = {
         "architecture": ("14x14x1 -> Conv2D(%d, 3x3, ReLU) -> MaxPool2D(2x2)"
                          " -> flatten (%d) -> Dense(%d, ReLU)"
@@ -453,10 +458,14 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
             "dense2": {"W": net.dense2.W, "b": net.dense2.b},
         },
     }
-    with open(MODEL_JSON, "w") as f:
-        json.dump(model, f)
-    print(f"\n  saved weights -> {MODEL_JSON} "
-          f"({os.path.getsize(MODEL_JSON):,} bytes)")
+    if full_run:
+        with open(MODEL_JSON, "w") as f:
+            json.dump(model, f)
+        print(f"\n  saved weights -> {MODEL_JSON} "
+              f"({os.path.getsize(MODEL_JSON):,} bytes)")
+    else:
+        print("\n  (subset/quick run: weights NOT saved — only a full run "
+              "with default epochs updates the shipped model)")
 
     results = {
         "dataset": "MNIST",
@@ -500,9 +509,13 @@ def run(train_n=DEFAULTS["train_n"], test_n=DEFAULTS["test_n"],
                          "10,000 test, 5 epochs, SGD lr 0.1: test 96.31% "
                          "in 1935 s (benchmarks/mnist_results.json)"),
     }
-    with open(RESULTS_JSON, "w") as f:
-        json.dump(results, f, indent=2)
-    print(f"  saved results -> {RESULTS_JSON}")
+    if full_run:
+        with open(RESULTS_JSON, "w") as f:
+            json.dump(results, f, indent=2)
+        print(f"  saved results -> {RESULTS_JSON}")
+    else:
+        print("  (subset/quick run: results NOT saved — only a full run "
+              "with default epochs updates the shipped results)")
 
     print("\n" + "=" * 64)
     print(f"RESULT  CNN test accuracy: {test_acc * 100:.2f}% "
