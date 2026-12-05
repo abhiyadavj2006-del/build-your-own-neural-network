@@ -24,6 +24,9 @@ def main():
     ap.add_argument("--prompt", default="First Citizen:\n")
     ap.add_argument("--weights", default=None,
                     help="Python weights file (default: data/gpt_model_300.json)")
+    ap.add_argument("--js-weights", default="gpt_weights.js",
+                    help="JS weights file under demo/ (default: "
+                         "gpt_weights.js)")
     args = ap.parse_args()
 
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -42,7 +45,8 @@ def main():
 
     # JS side (Node).
     out = subprocess.run(
-        ["node", os.path.join(root, "tools", "gpt_demo_check.js"), args.prompt],
+        ["node", os.path.join(root, "tools", "gpt_demo_check.js"),
+         args.prompt, args.js_weights],
         capture_output=True, text=True, check=True, timeout=300)
     js = json.loads(out.stdout)
 

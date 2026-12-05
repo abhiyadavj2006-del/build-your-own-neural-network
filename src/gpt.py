@@ -369,8 +369,13 @@ class GPT:
                 ge[j] += dxt[j]
         return dx
 
-    def train_step(self, batch, optimizer, clip=1.0):
+    def train_step(self, batch, optimizer, clip=1.0, lr=None):
         """One optimiser step on a batch (list of id sequences).
+
+        ``lr`` overrides the optimiser's learning rate for this step
+        only (passed through to ``optimizer.step``); ``None`` keeps
+        the optimiser's own rate. Added for LR-schedule continuations
+        (see benchmarks/run_gpt_lrdecay.py).
 
         Returns the mean per-sequence loss of the batch.
         """
@@ -386,7 +391,7 @@ class GPT:
             _scale_in_place(g, 1.0 / len(batch))
         if clip is not None:
             clip_grad_norm(pairs, clip)
-        optimizer.step(pairs)
+        optimizer.step(pairs, lr=lr)
         return total / len(batch)
 
     # -- generation ----------------------------------------------------------

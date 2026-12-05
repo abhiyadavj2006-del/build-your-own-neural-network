@@ -62,6 +62,7 @@ WORD_JS = os.path.join(ROOT, "demo", "word.js")
 INDEX_HTML = os.path.join(ROOT, "demo", "index.html")
 DIGIT_JS = os.path.join(ROOT, "demo", "digit.js")
 VERIFY_JS = os.path.join(TOOLS, "verify_words_js.js")
+VERIFY_PREVIEW_JS = os.path.join(TOOLS, "verify_word_preview.js")
 CHECK_JSON = os.path.join(TOOLS, "word_check_vectors.json")
 
 # Thresholds, all well below the measured numbers (see module
@@ -221,7 +222,8 @@ class TestWordDemo(unittest.TestCase):
             js = f.read()
         for needle in ("classifyWord", "recognizeWord",
                        "WORD_MODEL_INFO", "setMode",
-                       "the word ${r.word}", "word-mode-btn"):
+                       "the word ${r.word}", "word-mode-btn",
+                       "drawWordPreview", "segmentToInput"):
             self.assertIn(needle, js, f"digit.js missing {needle!r}")
         # Digit and Letter modes must still be wired (Track 4 intact).
         for needle in ("digit-mode-btn", "letter-mode-btn",
@@ -242,6 +244,28 @@ class TestWordDemo(unittest.TestCase):
                          f"tools/verify_words_js.js failed:\n{out.stdout}"
                          f"\n{out.stderr}")
         self.assertIn("RESULT: PASS", out.stdout)
+
+    def test_word_preview_draws_segments(self):
+        """Regression (live-browser bug, 2026-12-05): Words mode left
+        the 14x14 preview blank white -- classifyWord cleared it and
+        never drew anything, because the preview was built for one
+        14x14 input and a word has several segments.
+        tools/verify_word_preview.js drives the real classifyWord
+        path in a fake DOM (two separated bars) and checks the
+        preview got one ink tile per segment, side by side."""
+        out = subprocess.run(["node", VERIFY_PREVIEW_JS],
+                             capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0,
+                         "tools/verify_word_preview.js failed:\n"
+                         f"{out.stdout}\n{out.stderr}")
+        self.assertIn("RESULT: PASS", out.stdout)
+        res = json.loads(out.stdout.rsplit("RESULT:", 1)[0])
+        self.assertEqual(res["segments"], 2)
+        self.assertEqual(res["bands"], 2)
+        self.assertGreater(res["darkCells"], 0)
+        print(f"\n  word preview: {res['segments']} segments, "
+              f"{res['darkCells']} dark cells in {res['bands']} bands "
+              f"(word {res['word']!r})")
 
     def test_word_model_info_matches_results(self):
         with open(RESULTS_JSON) as f:

@@ -1,0 +1,348 @@
+{
+  "model": "char GPT (2-layer transformer, from scratch, pure Python)",
+  "corpus": "data/tiny_shakespeare.txt (Tiny Shakespeare excerpt, public domain, via https://raw.githubusercontent.com/karpathy/char-rnn/master/data/tinyshakespeare/input.txt)",
+  "continued_from": {
+    "weights_file": "data/gpt_model_long.json",
+    "checkpoint_file": "data/gpt_long_checkpoint.json",
+    "steps": 3250,
+    "val_loss": 1.9131017810046826,
+    "val_loss_best": 1.8902528009108153,
+    "results_file": "benchmarks/gpt_results_long.json"
+  },
+  "lr_schedule": {
+    "lr0": 0.004,
+    "lr_min": 0.0001,
+    "t_decay": 2000,
+    "kind": "cosine",
+    "note": "cosine decay from lr0 to lr_min over t_decay additional steps, then hold at lr_min; lr is a pure function of steps done in this continuation, so resumes reproduce the schedule exactly"
+  },
+  "config": {
+    "n_layer": 2,
+    "n_embd": 64,
+    "n_head": 4,
+    "block_size": 64,
+    "d_ff": 256,
+    "batch_size": 4,
+    "lr": 0.004,
+    "clip": 1.0,
+    "seed": 42,
+    "val_batches": 8,
+    "steps_total": 4750,
+    "steps_additional": 1500
+  },
+  "seed": 42,
+  "parameters": 107453,
+  "val_curve": [
+    {
+      "step": 3250,
+      "val_loss": 1.9131017810046826
+    },
+    {
+      "step": 3300,
+      "val_loss": 1.86006618030518
+    },
+    {
+      "step": 3350,
+      "val_loss": 1.910182472987647
+    },
+    {
+      "step": 3400,
+      "val_loss": 1.9015591950882833
+    },
+    {
+      "step": 3450,
+      "val_loss": 1.8856576726648748
+    },
+    {
+      "step": 3500,
+      "val_loss": 1.8479972978980648
+    },
+    {
+      "step": 3550,
+      "val_loss": 1.8681009763464562
+    },
+    {
+      "step": 3600,
+      "val_loss": 1.8509441573548124
+    },
+    {
+      "step": 3650,
+      "val_loss": 1.8871122015290425
+    },
+    {
+      "step": 3700,
+      "val_loss": 1.8343825636076487
+    },
+    {
+      "step": 3750,
+      "val_loss": 1.8631158770250733
+    },
+    {
+      "step": 3800,
+      "val_loss": 1.860701873917655
+    },
+    {
+      "step": 3850,
+      "val_loss": 1.8310125808372621
+    },
+    {
+      "step": 3900,
+      "val_loss": 1.8579365394900045
+    },
+    {
+      "step": 3950,
+      "val_loss": 1.7963746680490822
+    },
+    {
+      "step": 4000,
+      "val_loss": 1.8210911931813483
+    },
+    {
+      "step": 4050,
+      "val_loss": 1.8226360435696396
+    },
+    {
+      "step": 4100,
+      "val_loss": 1.8061140449282616
+    },
+    {
+      "step": 4150,
+      "val_loss": 1.7968708309862689
+    },
+    {
+      "step": 4200,
+      "val_loss": 1.8310611787621995
+    },
+    {
+      "step": 4250,
+      "val_loss": 1.7704687653905946
+    },
+    {
+      "step": 4300,
+      "val_loss": 1.7820764561194213
+    },
+    {
+      "step": 4350,
+      "val_loss": 1.803785810089846
+    },
+    {
+      "step": 4400,
+      "val_loss": 1.7898620188278527
+    },
+    {
+      "step": 4450,
+      "val_loss": 1.7827640096073794
+    },
+    {
+      "step": 4500,
+      "val_loss": 1.7549859406707238
+    },
+    {
+      "step": 4550,
+      "val_loss": 1.7694666319297871
+    },
+    {
+      "step": 4600,
+      "val_loss": 1.7696517723769605
+    },
+    {
+      "step": 4650,
+      "val_loss": 1.7742789496581148
+    },
+    {
+      "step": 4700,
+      "val_loss": 1.7647122722739323
+    },
+    {
+      "step": 4750,
+      "val_loss": 1.7621405316273848
+    }
+  ],
+  "train_curve": [
+    {
+      "step": 3300,
+      "train_loss": 1.8954923085416282,
+      "lr": 0.003994226726736988
+    },
+    {
+      "step": 3350,
+      "train_loss": 1.7313829391201048,
+      "lr": 0.003976469054898227
+    },
+    {
+      "step": 3400,
+      "train_loss": 1.8785507860680222,
+      "lr": 0.003946834060720051
+    },
+    {
+      "step": 3450,
+      "train_loss": 1.7682962957688428,
+      "lr": 0.003905504453796204
+    },
+    {
+      "step": 3500,
+      "train_loss": 2.00940897231457,
+      "lr": 0.003852735044896861
+    },
+    {
+      "step": 3550,
+      "train_loss": 1.9621325791854207,
+      "lr": 0.0037888511749754935
+    },
+    {
+      "step": 3600,
+      "train_loss": 1.645457681684869,
+      "lr": 0.0037142467093337116
+    },
+    {
+      "step": 3650,
+      "train_loss": 1.6333452592651372,
+      "lr": 0.0036293816093106975
+    },
+    {
+      "step": 3700,
+      "train_loss": 1.880684929982585,
+      "lr": 0.003534779096468603
+    },
+    {
+      "step": 3750,
+      "train_loss": 1.891777674992099,
+      "lr": 0.003431022426757628
+    },
+    {
+      "step": 3800,
+      "train_loss": 1.6660334863254183,
+      "lr": 0.0033187512945491338
+    },
+    {
+      "step": 3850,
+      "train_loss": 1.774728616152857,
+      "lr": 0.0031986578887071263
+    },
+    {
+      "step": 3900,
+      "train_loss": 1.7829832150007328,
+      "lr": 0.0030714826250137304
+    },
+    {
+      "step": 3950,
+      "train_loss": 1.6614128862464639,
+      "lr": 0.002938009581259684
+    },
+    {
+      "step": 4000,
+      "train_loss": 1.793939376142847,
+      "lr": 0.00279906166314402
+    },
+    {
+      "step": 4050,
+      "train_loss": 1.5782439833362156,
+      "lr": 0.002655495530786794
+    },
+    {
+      "step": 4100,
+      "train_loss": 1.8235662425681167,
+      "lr": 0.002508196317134572
+    },
+    {
+      "step": 4150,
+      "train_loss": 1.3694058190112302,
+      "lr": 0.0023580721708214777
+    },
+    {
+      "step": 4200,
+      "train_loss": 1.8417168536600281,
+      "lr": 0.0022060486571308774
+    },
+    {
+      "step": 4250,
+      "train_loss": 1.632906637208819,
+      "lr": 0.0020530630515776206
+    },
+    {
+      "step": 4300,
+      "train_loss": 1.626739761938456,
+      "lr": 0.0019000585612928196
+    },
+    {
+      "step": 4350,
+      "train_loss": 1.434466235614186,
+      "lr": 0.0017479785098382366
+    },
+    {
+      "step": 4400,
+      "train_loss": 1.6296133198279552,
+      "lr": 0.001597760521302838
+    },
+    {
+      "step": 4450,
+      "train_loss": 1.6635362045349864,
+      "lr": 0.0014503307395384937
+    },
+    {
+      "step": 4500,
+      "train_loss": 1.5954851359672666,
+      "lr": 0.0013065981181751595
+    },
+    {
+      "step": 4550,
+      "train_loss": 1.6494853183590785,
+      "lr": 0.0011674488166194866
+    },
+    {
+      "step": 4600,
+      "train_loss": 1.6184164335402422,
+      "lr": 0.0010337407365874035
+    },
+    {
+      "step": 4650,
+      "train_loss": 1.6406708797577259,
+      "lr": 0.0009062982328547572
+    },
+    {
+      "step": 4700,
+      "train_loss": 1.496549485444706,
+      "lr": 0.000785907030835992
+    },
+    {
+      "step": 4750,
+      "train_loss": 1.5187547356990145,
+      "lr": 0.0006733093823256913
+    }
+  ],
+  "val_loss_start": 1.9131017810046826,
+  "val_loss_final": 1.7621405316273848,
+  "val_loss_best": 1.7549859406707238,
+  "val_batches": 8,
+  "train_wall_seconds": 12673.8,
+  "stop_reason": "plateau: no >=0.02 val improvement for 500 steps (best 1.7705 at step 4250)",
+  "samples": [
+    {
+      "prompt": "First Citizen:\n",
+      "text": "First Citizen:\nYour pray at rece Romand, or so friem,\nAnd seletnore him were have littly and\nTo",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "ROMEO:\n",
+      "text": "ROMEO:\nYour pray as the canues, and the when I had be with a seervice it them,\nWhat ang",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "To be, or not to be",
+      "text": "To be, or not to besolved,\nThat so cainues of most friem:\nCome, now, and they tell the state\nBealin",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "HAMLET:\n",
+      "text": "HAMLET:\nYour pray at sse bany of big the welcome man now, and they\nsenators, which did t",
+      "temperature": 0.8,
+      "top_k": 40
+    }
+  ],
+  "weights_file": "data/gpt_model_lrdecay.json",
+  "checkpoint_file": "data/gpt_lrdecay_checkpoint.json",
+  "note": "LR-decay continuation of the 3,250-step run with the long run's Adam state carried over (no fresh-Adam transient). Val loss uses the same 8 batches (seed 43) as the 300-step and long runs, so the curve is directly comparable to 1.9131 (long final) / 1.8903 (long best)."
+}

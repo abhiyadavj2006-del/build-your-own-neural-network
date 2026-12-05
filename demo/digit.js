@@ -205,6 +205,36 @@ if (typeof document !== 'undefined') {
       }
     }
 
+    // Words-mode preview: one 14x14 tile per segment, side by side
+    // in the 140x140 preview box, vertically centred. Each tile is
+    // the exact 14x14 input the letter CNN read for that segment
+    // (demo/word.js segmentToInput, same threshold as recognizeWord
+    // in classifyWord below), drawn with the same greyscale mapping
+    // as drawPreview. A single segment fills the box exactly like
+    // Digits/Letters mode; no segments (blank word) leaves the
+    // preview white.
+    function drawWordPreview(grid, segments) {
+      previewCtx.fillStyle = '#ffffff';
+      previewCtx.fillRect(0, 0, preview.width, preview.height);
+      if (!segments || segments.length === 0 ||
+        typeof segmentToInput === 'undefined') return;
+      const cell = preview.width / (14 * segments.length);
+      const yOff = (preview.height - 14 * cell) / 2;
+      segments.forEach((seg, i) => {
+        const input = segmentToInput(grid, SIZE, SIZE, seg[0], seg[1],
+          250, false);
+        if (!input) return;
+        for (let r = 0; r < 14; r++) {
+          for (let c = 0; c < 14; c++) {
+            const v = Math.round((1 - input[r * 14 + c]) * 255);
+            previewCtx.fillStyle = `rgb(${v},${v},${v})`;
+            previewCtx.fillRect(i * 14 * cell + c * cell,
+              yOff + r * cell, cell + 1, cell + 1);
+          }
+        }
+      });
+    }
+
     function classify() {
       if (!hasInk) return;
       if (mode === 'word') { classifyWord(); return; }
@@ -263,9 +293,9 @@ if (typeof document !== 'undefined') {
 
     // Word mode (Track 5): split the canvas into letters at the
     // empty columns between strokes (demo/word.js), read each letter
-    // with the letter CNN, and join them into a word. The 14x14
-    // preview is per single letter, so it is cleared here -- the
-    // per-letter bars below carry the detail instead.
+    // with the letter CNN, and join them into a word. The preview
+    // shows what the network sees per letter: drawWordPreview draws
+    // one 14x14 tile per segment, side by side.
     function classifyWord() {
       if (typeof recognizeWord === 'undefined' ||
         typeof cnnPredictLetter === 'undefined' ||
@@ -281,8 +311,7 @@ if (typeof document !== 'undefined') {
       const r = recognizeWord(red, SIZE, SIZE, LETTER_WEIGHTS, {
         threshold: 250, inkAbove: false, mergeGap: 8, minWidth: 8,
       });
-      previewCtx.fillStyle = '#ffffff';
-      previewCtx.fillRect(0, 0, preview.width, preview.height);
+      drawWordPreview(red, r.segments);
       if (r.word === '') {
         resultEl.textContent = promptText();
         topEl.innerHTML = '';

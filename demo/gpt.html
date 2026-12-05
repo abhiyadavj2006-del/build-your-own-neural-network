@@ -60,24 +60,25 @@ embedding + 2 causal transformer blocks + language-model head.</p>
 <pre id="out"></pre>
 
 <p class="sub">Model: <span id="info"></span><br>
-Weights: <code>gpt_long_weights.js</code> (exported from the trained
-Python model, <code>data/gpt_model_long.json</code> — 3,250 steps,
-val loss 1.91). Forward pass: <code>gpt.js</code> — plain JavaScript,
+Weights: <code>gpt_lrdecay_weights.js</code> (exported from the trained
+Python model, <code>data/gpt_model_lrdecay.json</code> — 4,750 steps,
+val loss 1.76). Forward pass: <code>gpt.js</code> — plain JavaScript,
 verified against the Python model with node (logits match to
-~3.6e-15, greedy generation identical). If the long weights fail to
-load, the page falls back to the 300-step weights
-(<code>gpt_weights.js</code>, val loss 2.44).</p>
+~2.2e-15, greedy generation identical). If the LR-decay weights fail
+to load, the page falls back to the long weights
+(<code>gpt_long_weights.js</code>, val loss 1.91), then the 300-step
+weights (<code>gpt_weights.js</code>, val loss 2.44).</p>
 <p class="sub">Train it yourself:
-<code>python3 benchmarks/run_gpt_long.py</code>; results in
-<code>benchmarks/gpt_results_long.json</code>.</p>
+<code>python3 benchmarks/run_gpt_lrdecay.py</code>; results in
+<code>benchmarks/gpt_results_lrdecay.json</code>.</p>
 
 <script src="gpt.js"></script>
 <script>
 (function () {
-  // Weights load with a graceful fallback: the 3,250-step weights
-  // first, the 300-step weights if they fail to load (e.g. an old
-  // cached copy of the page). initGPT() only runs once weights
-  // are present.
+  // Weights load with a graceful fallback: the 4,750-step LR-decay
+  // weights first, then the 3,250-step long weights, then the
+  // 300-step weights if they fail to load (e.g. an old cached copy
+  // of the page). initGPT() only runs once weights are present.
   function loadScript(src, onload, onerror) {
     var s = document.createElement('script');
     s.src = src;
@@ -139,10 +140,12 @@ load, the page falls back to the 300-step weights
     greedyBtn.addEventListener('click', function () { generate(0, null); });
   }
 
-  loadScript('gpt_long_weights.js', initGPT, function () {
-    loadScript('gpt_weights.js', initGPT, function () {
-      document.getElementById('status').textContent =
-        'Could not load the model weights.';
+  loadScript('gpt_lrdecay_weights.js', initGPT, function () {
+    loadScript('gpt_long_weights.js', initGPT, function () {
+      loadScript('gpt_weights.js', initGPT, function () {
+        document.getElementById('status').textContent =
+          'Could not load the model weights.';
+      });
     });
   });
 })();

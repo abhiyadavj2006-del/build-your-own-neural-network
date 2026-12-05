@@ -1,0 +1,332 @@
+{
+  "model": "GAN v3 (conditional, Mirza & Osindero 2014)",
+  "dataset": "MNIST",
+  "source_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+  "source_file": "data/mnist.npz",
+  "full_dataset": {
+    "train": 60000,
+    "test": 10000,
+    "image_size": "28x28"
+  },
+  "seed": 42,
+  "architecture": {
+    "generator": [
+      100,
+      10,
+      256,
+      784
+    ],
+    "generator_activations": [
+      "leaky_relu(0.2)",
+      "tanh"
+    ],
+    "discriminator": [
+      784,
+      10,
+      256,
+      264,
+      1
+    ],
+    "discriminator_activations": [
+      "leaky_relu(0.2)",
+      "sigmoid"
+    ],
+    "conditioning": "one-hot label concatenated to the generator input (z + y) and to the discriminator input (image + y)",
+    "minibatch_features": {
+      "md_mode": "md",
+      "md_kernels": 8,
+      "md_dim": 5
+    },
+    "loss": "binary cross-entropy",
+    "optimizer": "Adam lr_g=0.0003 (generator), lr_d=0.0001 (discriminator)",
+    "matmul_backend": "c"
+  },
+  "train_subset": 5000,
+  "train_images_seen": 30000,
+  "epochs": 6,
+  "batch_size": 128,
+  "learning_rate": 0.0002,
+  "lr_g": 0.0003,
+  "lr_d": 0.0001,
+  "g_steps": 2,
+  "d_steps": 1,
+  "label_smoothing": 0.1,
+  "label_scale": 1.0,
+  "latent_dim": 100,
+  "num_classes": 10,
+  "hidden_dim": 256,
+  "preprocessing": "pixels scaled to [-1, 1] (tanh range), per batch on the fly; images kept as bytes rows in memory",
+  "generator_parameters": 229904,
+  "discriminator_parameters": 216595,
+  "total_parameters": 446499,
+  "d_losses_per_epoch": [
+    2.2482739615669423,
+    2.1597928523757575,
+    1.9580714479942358,
+    1.770415937577798,
+    1.5761185468950678,
+    1.3509359804266659
+  ],
+  "g_losses_per_epoch": [
+    0.35349972179731565,
+    0.10560167287985363,
+    0.16443658221610005,
+    0.24046447226875395,
+    0.33616150803382844,
+    0.48366222025123823
+  ],
+  "cls_losses_per_epoch": [
+    1.7454939760064039,
+    0.9505572670582743,
+    0.6781781186963194,
+    0.5663290969275269,
+    0.5128323309188298,
+    0.4813551197542464
+  ],
+  "cls_losses_g_per_epoch": [
+    2.267231523720949,
+    2.0045685209386237,
+    1.4871120916108709,
+    0.8661304905493887,
+    0.5338817844547404,
+    0.4173128006712381
+  ],
+  "acgan": true,
+  "cls_lambda": 3.0,
+  "lr_cls": 0.001,
+  "classifier_accuracy_on_real_test": 0.895,
+  "final_d_loss": 1.3509359804266659,
+  "final_g_loss": 0.48366222025123823,
+  "final_cls_loss": 0.4813551197542464,
+  "final_cls_loss_g": 0.4173128006712381,
+  "discriminator_mean_p_real_on_real": 0.9662229640070383,
+  "discriminator_mean_p_real_on_generated": 0.7606615585559534,
+  "fraction_generated_called_real": 0.985,
+  "fraction_real_called_real": 1.0,
+  "mean_pairwise_cosine_generated": 0.47503764315042807,
+  "mean_pairwise_cosine_real": 0.7204961323161715,
+  "cnn_conditional": {
+    "per_class": {
+      "0": {
+        "requested": 0,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.4390310970878052,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 13,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 7,
+          "9": 0
+        }
+      },
+      "1": {
+        "requested": 1,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.4978209140286137,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 6,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 14,
+          "9": 0
+        }
+      },
+      "2": {
+        "requested": 2,
+        "n": 20,
+        "correct": 9,
+        "accuracy": 0.45,
+        "mean_top1_confidence": 0.4806270956836295,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 9,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 11,
+          "9": 0
+        }
+      },
+      "3": {
+        "requested": 3,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.41396307230683355,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 10,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 10,
+          "9": 0
+        }
+      },
+      "4": {
+        "requested": 4,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.5452647403421262,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 1,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 19,
+          "9": 0
+        }
+      },
+      "5": {
+        "requested": 5,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.4839522957131278,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 5,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 15,
+          "9": 0
+        }
+      },
+      "6": {
+        "requested": 6,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.5007320541470909,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 10,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 10,
+          "9": 0
+        }
+      },
+      "7": {
+        "requested": 7,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.42074083715977856,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 9,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 11,
+          "9": 0
+        }
+      },
+      "8": {
+        "requested": 8,
+        "n": 20,
+        "correct": 13,
+        "accuracy": 0.65,
+        "mean_top1_confidence": 0.5077221000021085,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 7,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 13,
+          "9": 0
+        }
+      },
+      "9": {
+        "requested": 9,
+        "n": 20,
+        "correct": 0,
+        "accuracy": 0.0,
+        "mean_top1_confidence": 0.5218419284580811,
+        "predicted_class_histogram": {
+          "0": 0,
+          "1": 0,
+          "2": 2,
+          "3": 0,
+          "4": 0,
+          "5": 0,
+          "6": 0,
+          "7": 0,
+          "8": 18,
+          "9": 0
+        }
+      }
+    },
+    "overall_conditional_accuracy": 0.11,
+    "mean_top1_confidence": 0.48116961349291953,
+    "overall_predicted_histogram": {
+      "0": 0,
+      "1": 0,
+      "2": 72,
+      "3": 0,
+      "4": 0,
+      "5": 0,
+      "6": 0,
+      "7": 0,
+      "8": 128,
+      "9": 0
+    },
+    "largest_predicted_class_count": 128,
+    "largest_predicted_class_share": 0.64,
+    "n_total": 200,
+    "per_class_n": 20
+  },
+  "eval_n": 200,
+  "per_class_n": 20,
+  "training_time_seconds": 877.08,
+  "total_time_seconds": 773.7,
+  "seconds_per_epoch": 146.2,
+  "ms_per_sample": 29.2,
+  "samples_file": "benchmarks/gan_v3_experiments/E9_acgan_l3_g2.txt",
+  "samples_note": "ASCII-art rendering of real generator outputs; the first 10 share one noise vector and differ only in the requested digit. No PNG produced.",
+  "weights_file": "benchmarks/gan_v3_experiments/E9_acgan_l3_g2_weights.json",
+  "log_file": "benchmarks/gan_v3_experiments/E9_acgan_l3_g2.log",
+  "checkpoint_file": "benchmarks/gan_v3_experiments/E9_acgan_l3_g2_ckpt.json",
+  "resume_note": "Trained with run_gan_v3.py: one epoch at a time with a full checkpoint (weights + Adam moments + rng state) after every epoch. The resumed trajectory is bit-identical to an uninterrupted run (see tests/test_gan_v3.py)."
+}
