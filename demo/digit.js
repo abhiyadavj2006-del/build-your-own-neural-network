@@ -91,6 +91,19 @@ if (typeof document !== 'undefined') {
     let lastX = 0, lastY = 0;
     let hasInk = false;
     let lastPredict = 0;
+    let mode = 'digit'; // 'digit' | 'letter' | 'word' -- Track 4
+                        // toggle, Track 5 adds 'word'
+
+    function promptText() {
+      if (mode === 'letter') {
+        return 'Draw a letter (A–Z) on the canvas.';
+      }
+      if (mode === 'word') {
+        return 'Draw a word (A–Z) on the canvas — ' +
+          'leave a gap between letters.';
+      }
+      return 'Draw a digit (0–9) on the canvas.';
+    }
 
     function pos(event) {
       const rect = canvas.getBoundingClientRect();
@@ -194,24 +207,50 @@ if (typeof document !== 'undefined') {
 
     function classify() {
       if (!hasInk) return;
+      if (mode === 'word') { classifyWord(); return; }
       const input = canvasToInput();
       if (!input) {
-        resultEl.textContent = 'Draw a digit (0–9) on the canvas.';
+        resultEl.textContent = promptText();
         topEl.innerHTML = '';
         return;
       }
       drawPreview(input);
-      // The live canvas classifies with the CNN (demo/cnn_digit.js);
-      // fall back to the old MLP only if the CNN did not load.
-      const predictor = (typeof cnnPredictDigit !== 'undefined' &&
-        typeof CNN_DIGIT_WEIGHTS !== 'undefined')
-        ? (inp) => cnnPredictDigit(inp, CNN_DIGIT_WEIGHTS)
-        : predictDigit;
-      const { digit, confidence, probs } = predictor(input);
-      resultEl.textContent =
-        `I think that's a ${digit} — ${(confidence * 100).toFixed(1)}% sure.`;
+      let label, confidence, probs;
+      if (mode === 'letter') {
+        // Letter mode (Track 4): the EMNIST Letters CNN
+        // (demo/cnn_letter.js); same canvas preprocessing as digits.
+        if (typeof cnnPredictLetter === 'undefined' ||
+          typeof LETTER_WEIGHTS === 'undefined') {
+          resultEl.textContent =
+            'Letter model did not load — try Digits mode.';
+          topEl.innerHTML = '';
+          return;
+        }
+        const r = cnnPredictLetter(input, LETTER_WEIGHTS);
+        label = r.letter;
+        confidence = r.confidence;
+        probs = r.probs;
+        resultEl.textContent =
+          `I think that's the letter ${label} — ` +
+          `${(confidence * 100).toFixed(1)}% sure.`;
+      } else {
+        // The live canvas classifies with the CNN (demo/cnn_digit.js);
+        // fall back to the old MLP only if the CNN did not load.
+        const predictor = (typeof cnnPredictDigit !== 'undefined' &&
+          typeof CNN_DIGIT_WEIGHTS !== 'undefined')
+          ? (inp) => cnnPredictDigit(inp, CNN_DIGIT_WEIGHTS)
+          : predictDigit;
+        const r = predictor(input);
+        label = r.digit;
+        confidence = r.confidence;
+        probs = r.probs;
+        resultEl.textContent =
+          `I think that's a ${label} — ${(confidence * 100).toFixed(1)}% sure.`;
+      }
       const ranked = probs
-        .map((p, d) => ({ d, p }))
+        .map((p, i) => ({
+          d: mode === 'letter' ? String.fromCharCode(65 + i) : i, p,
+        }))
         .sort((a, b) => b.p - a.p)
         .slice(0, 3);
       topEl.innerHTML = ranked.map(({ d, p }) =>
@@ -222,13 +261,50 @@ if (typeof document !== 'undefined') {
       ).join('');
     }
 
+    // Word mode (Track 5): split the canvas into letters at the
+    // empty columns between strokes (demo/word.js), read each letter
+    // with the letter CNN, and join them into a word. The 14x14
+    // preview is per single letter, so it is cleared here -- the
+    // per-letter bars below carry the detail instead.
+    function classifyWord() {
+      if (typeof recognizeWord === 'undefined' ||
+        typeof cnnPredictLetter === 'undefined' ||
+        typeof LETTER_WEIGHTS === 'undefined') {
+        resultEl.textContent =
+          'Word model did not load — try Digits mode.';
+        topEl.innerHTML = '';
+        return;
+      }
+      const data = ctx.getImageData(0, 0, SIZE, SIZE).data;
+      const red = new Array(SIZE * SIZE);
+      for (let i = 0; i < SIZE * SIZE; i++) red[i] = data[i * 4];
+      const r = recognizeWord(red, SIZE, SIZE, LETTER_WEIGHTS, {
+        threshold: 250, inkAbove: false, mergeGap: 8, minWidth: 8,
+      });
+      previewCtx.fillStyle = '#ffffff';
+      previewCtx.fillRect(0, 0, preview.width, preview.height);
+      if (r.word === '') {
+        resultEl.textContent = promptText();
+        topEl.innerHTML = '';
+        return;
+      }
+      resultEl.textContent =
+        `I think that's the word ${r.word}.`;
+      topEl.innerHTML = r.letters.map(({ letter, confidence }) =>
+        `<div class="bar-row"><span class="bar-label">${letter}</span>` +
+        `<span class="bar-track"><span class="bar-fill" ` +
+        `style="width:${(confidence * 100).toFixed(1)}%"></span></span>` +
+        `<span class="bar-pct">${(confidence * 100).toFixed(1)}%</span></div>`
+      ).join('');
+    }
+
     function clearBoard() {
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, SIZE, SIZE);
       previewCtx.fillStyle = '#ffffff';
       previewCtx.fillRect(0, 0, preview.width, preview.height);
       hasInk = false;
-      resultEl.textContent = 'Draw a digit (0–9) on the canvas.';
+      resultEl.textContent = promptText();
       topEl.innerHTML = '';
     }
 
@@ -242,26 +318,86 @@ if (typeof document !== 'undefined') {
     document.getElementById('digit-clear').addEventListener('click', clearBoard);
 
     // Model card: real measured accuracy, from the training run.
-    // The canvas uses the CNN model; fall back to the old MLP card
-    // only if the CNN weights did not load.
-    const cnnInfo = (typeof CNN_DIGIT_MODEL_INFO !== 'undefined')
-      ? CNN_DIGIT_MODEL_INFO : null;
-    if (cnnInfo) {
-      infoEl.textContent =
-        `Tiny CNN (Conv2D 8×3×3 → MaxPool → Dense ${cnnInfo.hidden} → 10 softmax) trained from ` +
-        `scratch on ${cnnInfo.trainSize.toLocaleString()} MNIST digits — ` +
-        `${(cnnInfo.testAccuracy * 100).toFixed(2)}% on ` +
-        `${cnnInfo.testTotal.toLocaleString()} held-out test digits ` +
-        `(${cnnInfo.testCorrect}/${cnnInfo.testTotal}). Runs entirely in your browser.`;
-    } else if (typeof DIGIT_MODEL_INFO !== 'undefined') {
-      const info = DIGIT_MODEL_INFO;
-      infoEl.textContent =
-        `Tiny MLP (196 → ${info.hidden} tanh → 10 softmax) trained from ` +
-        `scratch on ${info.trainSize.toLocaleString()} MNIST digits — ` +
-        `${(info.testAccuracy * 100).toFixed(2)}% on ` +
-        `${info.testTotal.toLocaleString()} held-out test digits ` +
-        `(${info.testCorrect}/${info.testTotal}). Runs entirely in your browser.`;
+    // Shows the active mode's model; the digit mode uses the CNN
+    // model (falling back to the old MLP card only if the CNN weights
+    // did not load), the letter mode uses the EMNIST Letters CNN.
+    function updateInfo() {
+      if (mode === 'word' &&
+        typeof WORD_MODEL_INFO !== 'undefined') {
+        const info = WORD_MODEL_INFO;
+        infoEl.textContent =
+          `Word mode (experimental): the canvas is split into letters ` +
+          `at the gaps between strokes and each letter is read by the ` +
+          `EMNIST letter CNN. On ${info.wordTotal} synthetic test ` +
+          `words it reads ` +
+          `${(info.wordAccuracyNormal * 100).toFixed(1)}% fully ` +
+          `correct (${info.wordCorrectNormal}/${info.wordTotal}) and ` +
+          `${(info.letterAccuracyNormal * 100).toFixed(1)}% of letters ` +
+          `right — words are hard because letter errors multiply, and ` +
+          `real handwriting (touching, slanted letters) is harder ` +
+          `than the synthetic test. Runs entirely in your browser.`;
+        return;
+      }
+      if (mode === 'letter' &&
+        typeof LETTER_MODEL_INFO !== 'undefined') {
+        const info = LETTER_MODEL_INFO;
+        infoEl.textContent =
+          `Tiny CNN (Conv2D 8×3×3 → MaxPool → Dense ${info.hidden} → 26 softmax) trained from ` +
+          `scratch on ${info.trainSize.toLocaleString()} EMNIST letters (A–Z) — ` +
+          `${(info.testAccuracy * 100).toFixed(2)}% on ` +
+          `${info.testTotal.toLocaleString()} held-out test letters ` +
+          `(${info.testCorrect}/${info.testTotal}). Runs entirely in your browser.`;
+        return;
+      }
+      const cnnInfo = (typeof CNN_DIGIT_MODEL_INFO !== 'undefined')
+        ? CNN_DIGIT_MODEL_INFO : null;
+      if (cnnInfo) {
+        infoEl.textContent =
+          `Tiny CNN (Conv2D 8×3×3 → MaxPool → Dense ${cnnInfo.hidden} → 10 softmax) trained from ` +
+          `scratch on ${cnnInfo.trainSize.toLocaleString()} MNIST digits — ` +
+          `${(cnnInfo.testAccuracy * 100).toFixed(2)}% on ` +
+          `${cnnInfo.testTotal.toLocaleString()} held-out test digits ` +
+          `(${cnnInfo.testCorrect}/${cnnInfo.testTotal}). Runs entirely in your browser.`;
+      } else if (typeof DIGIT_MODEL_INFO !== 'undefined') {
+        const info = DIGIT_MODEL_INFO;
+        infoEl.textContent =
+          `Tiny MLP (196 → ${info.hidden} tanh → 10 softmax) trained from ` +
+          `scratch on ${info.trainSize.toLocaleString()} MNIST digits — ` +
+          `${(info.testAccuracy * 100).toFixed(2)}% on ` +
+          `${info.testTotal.toLocaleString()} held-out test digits ` +
+          `(${info.testCorrect}/${info.testTotal}). Runs entirely in your browser.`;
+      }
     }
+
+    // Digit / Letter / Word toggle (Track 4, Track 5 adds Words).
+    // Switching modes keeps the drawing and re-classifies it with the
+    // other model.
+    const digitModeBtn = document.getElementById('digit-mode-btn');
+    const letterModeBtn = document.getElementById('letter-mode-btn');
+    const wordModeBtn = document.getElementById('word-mode-btn');
+    function setMode(next) {
+      if (next !== 'digit' && next !== 'letter' && next !== 'word') {
+        return;
+      }
+      mode = next;
+      digitModeBtn.setAttribute('aria-pressed',
+        mode === 'digit' ? 'true' : 'false');
+      letterModeBtn.setAttribute('aria-pressed',
+        mode === 'letter' ? 'true' : 'false');
+      wordModeBtn.setAttribute('aria-pressed',
+        mode === 'word' ? 'true' : 'false');
+      updateInfo();
+      if (hasInk) classify();
+      else {
+        resultEl.textContent = promptText();
+        topEl.innerHTML = '';
+      }
+    }
+    digitModeBtn.addEventListener('click', () => setMode('digit'));
+    letterModeBtn.addEventListener('click', () => setMode('letter'));
+    wordModeBtn.addEventListener('click', () => setMode('word'));
+
+    updateInfo();
     clearBoard();
   })();
 }

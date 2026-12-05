@@ -1,0 +1,161 @@
+{
+  "small": {
+    "experiment": "gpt size comparison (small)",
+    "config": {
+      "n_layer": 2,
+      "n_embd": 64,
+      "n_head": 4,
+      "block_size": 64,
+      "d_ff": 256,
+      "steps": 150,
+      "batch_size": 4,
+      "lr": 0.004,
+      "clip": 1.0,
+      "seed": 42,
+      "val_batches": 16
+    },
+    "parameters": 107453,
+    "val_curve": [
+      {
+        "step": 0,
+        "val_loss": 4.620572995387068
+      },
+      {
+        "step": 50,
+        "val_loss": 3.2131575484073376
+      },
+      {
+        "step": 100,
+        "val_loss": 3.1804449645922346
+      },
+      {
+        "step": 150,
+        "val_loss": 2.853762726010809
+      }
+    ],
+    "train_curve": [
+      {
+        "step": 50,
+        "train_loss": 3.6129313269179244
+      },
+      {
+        "step": 100,
+        "train_loss": 3.230558762908754
+      },
+      {
+        "step": 150,
+        "train_loss": 2.9267249064759513
+      }
+    ],
+    "val_loss_initial": 4.620572995387068,
+    "val_loss_final": 2.853762726010809,
+    "train_wall_seconds": 1644.7,
+    "samples": [
+      {
+        "prompt": "First Citizen:\n",
+        "text": "First Citizen:\nok\niuno s' tenn.\n  mt nke nd:Led ven m cef nbe wiw f fobavat hedomintolsrabam nt",
+        "temperature": 0.8,
+        "top_k": 40
+      },
+      {
+        "prompt": "ROMEO:\n",
+        "text": "ROMEO:\noh uunr s;\nWenn c  mu nln nd, mecten m cef nanItiw f fobavat hedomintolssI d bes",
+        "temperature": 0.8,
+        "top_k": 40
+      },
+      {
+        "prompt": "To be, or not to be",
+        "text": "To be, or not to beul uuno sa teno. a mt nio nd, me.ome m cee nbe viw f fobavat hedomintolssS d bes",
+        "temperature": 0.8,
+        "top_k": 40
+      },
+      {
+        "prompt": "HAMLET:\n",
+        "text": "HAMLET:\noi uuno s  tenn c  mu nio ndareedten n cee nan.osu f es ct t hednlshitessacam; t",
+        "temperature": 0.8,
+        "top_k": 40
+      }
+    ],
+    "weights_file": "data/gpt_compare_small.json"
+  },
+  "big": {
+    "experiment": "gpt size comparison (big)",
+    "config": {
+      "n_layer": 3,
+      "n_embd": 64,
+      "n_head": 4,
+      "block_size": 64,
+      "d_ff": 256,
+      "steps": 150,
+      "batch_size": 4,
+      "lr": 0.004,
+      "clip": 1.0,
+      "seed": 42,
+      "val_batches": 16
+    },
+    "parameters": 157181,
+    "val_curve": [
+      {
+        "step": 0,
+        "val_loss": 4.818124633254184
+      },
+      {
+        "step": 50,
+        "val_loss": 3.210914905506634
+      },
+      {
+        "step": 100,
+        "val_loss": 3.1810699826538937
+      },
+      {
+        "step": 150,
+        "val_loss": 3.1922371842823036
+      }
+    ],
+    "train_curve": [
+      {
+        "step": 50,
+        "train_loss": 3.6231870236526653
+      },
+      {
+        "step": 100,
+        "train_loss": 3.2352498299140344
+      },
+      {
+        "step": 150,
+        "train_loss": 3.310762720333666
+      }
+    ],
+    "val_loss_initial": 4.818124633254184,
+    "val_loss_final": 3.1922371842823036,
+    "train_wall_seconds": 2091.4,
+    "samples": [
+      {
+        "prompt": "First Citizen:\n",
+        "text": "First Citizen:\nue\ntthi o  obih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+        "temperature": 0.8,
+        "top_k": 40
+      },
+      {
+        "prompt": "ROMEO:\n",
+        "text": "ROMEO:\nue\ntthi o  ocih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+        "temperature": 0.8,
+        "top_k": 40
+      },
+      {
+        "prompt": "To be, or not to be",
+        "text": "To be, or not to beue\ntthi o  obih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+        "temperature": 0.8,
+        "top_k": 40
+      },
+      {
+        "prompt": "HAMLET:\n",
+        "text": "HAMLET:\nue\ntthi o  ocih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+        "temperature": 0.8,
+        "top_k": 40
+      }
+    ],
+    "weights_file": "data/gpt_compare_big.json"
+  },
+  "val_diff_big_minus_small": 0.3384744582714947
+}

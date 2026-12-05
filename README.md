@@ -13,12 +13,86 @@ stack — convolutions, recurrence, attention, adaptive optimizers,
 a micrograd-style autograd engine, a working GPT, a GAN, real
 benchmarks on four datasets, and an optional hand-written C
 accelerator — all in plain Python lists, all gradient-checked,
-all measured. **288/288 tests pass.**
+all measured. **372/372 tests pass.**
+
+## Quickstart — a neural network in 3 lines
+
+```python
+from nn import MLP
+m = MLP([2, 4, 1])
+m.fit([[0, 0], [0, 1], [1, 0], [1, 1]], [0, 1, 1, 0]); m.predict([[0, 1], [1, 1]])  # -> [1, 0]
+```
+
+No install, no NumPy, no PyTorch — Python 3.8+ and the standard
+library only. The same 3 lines scale to real data:
+
+```python
+from nn import CNN, Text, ImageGen, load
+c = CNN(num_classes=10);  c.fit(X_images, y);  c.predict(X_images)   # digits, fashion, CIFAR
+r = MLP([1, 16, 1], task="regression");  r.fit(X, y);  r.predict(X)  # predict a number
+t = Text("To be, or not to be...");  t.fit(steps=30);  t.generate("To be", n_new=60)
+g = ImageGen();  g.fit(X_images);  g.generate(n=8)                   # draw new images
+```
+
+Or skip training entirely — load a pre-trained model in one line:
+
+```python
+from nn import load
+m = load("mnist")        # digit classifier, test 96.31%
+m = load("mnist-cnn")    # digit CNN, test 98.17%
+m = load("fashion")      # Fashion-MNIST, test 84.85%
+m = load("cifar10")      # CIFAR-10, test 52.18%
+m = load("letters")      # letter CNN (A-Z), test 87.79%
+w = load("words")        # word pipeline, 50.5% -- experimental
+t = load("gpt")          # tiny GPT, 300 steps, val loss 2.44
+t = load("gpt-long")     # tiny GPT, 3,250 steps, val loss 1.91
+g = load("gan")          # vanilla GAN, fools its discriminator 85%
+g = load("gan-v2")       # GAN v2, collapse fixed, still no digits
+```
+
+One command runs the whole tour (XOR + a tiny MNIST CNN run + a GPT
+sample, ~40 seconds, exit 0):
+
+```bash
+python3 quickstart.py
+```
+
+Every model has `.fit()` / `.predict()`, generators add
+`.generate()`, everything has `.save()` / `.load()`. Full API in
+`src/nn.py`; one runnable example per task in `examples/`.
+
+## Kya-kya kar sakte ho — what you can do with this repo
+
+Every task is the same 3–5 lines (`src/nn.py`): build a model,
+`.fit()` it, `.predict()` with it. Learn one task, you know them all.
+
+| Task | What it does | Try it in Python | Try it live in your browser |
+|---|---|---|---|
+| Digits (0–9) | Read handwritten digits — CNN, test 98.17% | [digit_example.py](examples/digit_example.py) | [Draw a digit](demo/#digit) |
+| Letters (A–Z) | Read handwritten letters — CNN on EMNIST Letters, test 87.79% | [letter_example.py](examples/letter_example.py) | [Draw a letter](demo/#digit) (Digits/Letters toggle) |
+| Words | Segment a drawn word into letters and read each one — 50.5% fully right, experimental | [word_example.py](examples/word_example.py) | [Draw a word](demo/#digit) (Words mode, experimental) |
+| Fashion | Classify clothes (T-shirt, trouser, sneaker…) — CNN, test 86.43% | [fashion_example.py](examples/fashion_example.py) | *No browser demo yet* |
+| CIFAR-10 | Classify colour photos (cat, ship, truck…) — CNN, test 52.18% | [cifar_example.py](examples/cifar_example.py) | *No browser demo yet* |
+| XOR | The classic non-linear problem — 2 → 4 → 1, 4/4 | [xor_example.py](examples/xor_example.py) | [XOR visualizer](demo/#xor) |
+| Iris | Classify flowers from measurements — test 100% | [iris_example.py](examples/iris_example.py) | *No browser demo* |
+| Regression | Predict a number instead of a class (R² = 1.00 on y = 2x + 1) | [regression_example.py](examples/regression_example.py) | *No browser demo* |
+| Text (GPT) | A tiny transformer that continues your writing — 3,250 steps, val loss 1.91, ~69% real words, still no coherent sentences | [gpt_example.py](examples/gpt_example.py) | [GPT demo](demo/gpt.html) |
+| Images (GAN) | A generator that draws 28×28 images — fools its discriminator 85%, but draws bright noise, not digits (mode collapse) | [gan_example.py](examples/gan_example.py) | [GAN demo](demo/gan.html) |
+
+Pre-trained models, zero training: `from nn import load` then
+`load("mnist")`, `load("mnist-cnn")`, `load("fashion")`,
+`load("fashion-cnn")`, `load("cifar10")`, `load("letters")`,
+`load("words")`, `load("gpt")`, `load("gpt-long")`, `load("gan")`,
+`load("gan-v2")`. Run `python3 -c "from nn import list_models;
+list_models()"` for the full list. (GAN v2 is a negative result:
+minibatch discrimination fixed the identical-output collapse but
+the generator still draws no recognisable digits — see the
+Generative models table below.)
 
 ## Try it live — no install
 
 - **Browser demos:** https://abhiyadavj2006-del.github.io/build-your-own-neural-network/demo/
-  — draw a digit and watch a tiny CNN read it, click the XOR visualizer,
+  — draw a digit or a letter and watch a tiny CNN read it, click the XOR visualizer,
   generate GPT text, and generate GAN images, all in your browser.
 - **Trained GAN weights:** https://huggingface.co/Abhi-yadav1/gan-mnist
   (the GAN demo fetches them from here at runtime).
@@ -59,6 +133,7 @@ Images downscaled 28×28 → 14×14 by 2×2 block average, pixels / 255.
 | **MLP** (`benchmarks/run_mnist.py`) | 196 → 64 (ReLU) → 10 (softmax), CE, SGD lr 0.1, batch 32, 5 epochs | 60,000 train / 10,000 test (full dataset) | **test 96.31% (9,631/10,000), train 96.60%**, 1,935 s |
 | **CNN** (`benchmarks/run_cnn.py`) | 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → flatten (288) → Dense(64, ReLU) → Dense(10, softmax), CE, Adam lr 0.003, batch 32, 4 epochs | 60,000 train / 10,000 test (full dataset) | **test 98.17% (9,817/10,000), train 98.62%**, 1,857 s |
 | **Digit demo model** (`tools/export_cnn_digit_model.py`) | Tiny CNN 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → Dense(64, ReLU) → Dense(10, softmax), Adam lr 0.003, 3 epochs | 32,570 augmented train examples (20,000 MNIST + mouse-style synthetic) | **raw test 96.87% (9,687/10,000), canvas-transformed test 97.02% (9,702/10,000)** |
+| **Letter demo model** (`benchmarks/run_emnist_letters.py`) | Tiny CNN 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → Dense(64, ReLU) → Dense(26, softmax), Adam lr 0.003, 3 epochs | 124,800 augmented train examples (full EMNIST Letters train set) | **raw test 87.79% (18,260/20,800), canvas-transformed test 87.40% (18,180/20,800)** |
 
 The benchmark CNN beats the benchmark MLP by **+1.86 percentage
 points on the exact same 10,000 test images** — a paired comparison
@@ -82,6 +157,33 @@ check: the CNN scores 106/113 vs the MLP's 108/113 (a flagged 1
 read as 3, one 4-variant read as 2) — the check is small and noisy,
 and the CNN wins decisively on every large evaluation. Worst digit
 on canvas is 9 at 93.1%.
+
+The same tiny CNN also reads letters. Trained on the full EMNIST
+Letters dataset (124,800 handwritten letters, A–Z, from NIST
+Special Database 19), it scores **87.79% raw / 87.40% canvas on
+the full 20,800-image test set**. Letters are harder than digits:
+26 classes instead of 10, and the worst letters are the lookalikes
+— L at 59.4% (300 of its 800 test images read as I) and G at
+60.4% (193 read as Q). Best letters are M (97.6%), O (97.5%) and
+S (97.4%). The demo canvas has a Digits/Letters toggle that swaps
+in this model live.
+
+Words are the next step up from letters, and they show the limit of
+this approach. A drawn word is split into letters at the gaps
+between strokes, each segment is read by the letter CNN, and the
+letters are joined (`src/wordrec.py`, `benchmarks/run_words.py`).
+On 200 synthetic words built from held-out EMNIST Letters test
+images it gets **50.5% fully right (86.1% of letters right)** —
+about what per-letter accuracy predicts (0.874⁵ ≈ 51% for a
+5-letter word), because letter errors multiply, and touching
+letters break the segmentation outright (on the same 30 words,
+segmentation errors jump 1/30 → 13/30 when the letters overlap
+by 2–4 px, and whole-word accuracy falls 11/30 → 2/30). The demo's
+**Words** mode is labelled experimental on the page itself. Fixing
+the weak letters (L, G, Q, I) would lift every word at once; a
+sequence model that reads the whole word strip without hard cuts
+is the real fix for touching letters, and that is a new training
+job, not a tweak.
 
 ### More datasets — Fashion-MNIST & CIFAR-10
 
@@ -110,14 +212,43 @@ measured results, independently re-verified from the saved weights
 
 | Model | Architecture | Result (measured) |
 |---|---|---|
-| **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`, `benchmarks/run_gpt_300.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 300 steps (~2 h 7 m) | Train loss **4.5294 → 2.4195**, val loss **4.6256 → 2.4438** on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are clearly better than the 30-step run — real words and Shakespeare-like fragments appear — but still mostly garbled, and greedy decoding repeats itself ("thar thar thar"). Honest, not hidden. |
+| **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`, `benchmarks/run_gpt_300.py`, `benchmarks/run_gpt_long.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 3250 steps (~5 h 33 m training, continued from the 300-step weights) | Train loss **4.5294 → 1.6341**, val loss **4.6256 → 1.9131** (best 1.8903) on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are clearly better than the 300-step run — ~69% real words (44/64 generated words appear in Tiny Shakespeare; ~73% counting real English words outside this excerpt), speaker labels and working punctuation — but still not coherent sentences: about 1 word in 4 is invented and no sentence is followable end-to-end. Honest, not hidden. A 3-layer (157k-param) model was tried at 150 steps and was *worse* (val 3.19 vs 2.85), so the architecture was not scaled up. |
 | **Vanilla GAN** (`src/gan.py`, `benchmarks/run_gan_resumable.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → 1, **428,561 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, 12 epochs on 2,000 MNIST images (~2 h 40 m training) | D loss **1.5644 → 0.7329**, G loss **0.1059 → 0.6973**, D(real) **0.816**, D(fake) **0.685** — **85% of generated images fool the discriminator** (was 44% after the old 10-epoch run on 300 images). Equilibrium reached, but the samples are mode-collapsed bright-noise textures with no recognisable digit — fooling the discriminator is not the same as learning digits. A 3-config search (baseline / A / B) picked these balance knobs; the next lever is architectural / diversity, not more epochs. Re-verified from the saved weights (`tools/verify_gan.py`: D(real) exact, fool 86% on a fresh noise draw). Sample images are saved as ASCII art in `examples/gan_samples_final.txt`. The generator also runs in the browser: `demo/gan.html` fetches the real trained weights from [Hugging Face](https://huggingface.co/Abhi-yadav1/gan-mnist) and generates live, with the mode-collapse caveat stated on the page. |
+| **GAN v2** (`src/gan_v2.py`, `benchmarks/run_gan_v2.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → [minibatch features] → 1, **438,809 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, minibatch discrimination (8 kernels × dim 5), 6 epochs on the FULL 60,000 MNIST images (~3.4 h training, 33.9 ms/sample) | D loss **0.44**, G loss **1.73**, D(real) **0.982**, D(fake) **0.977** — **100% of generated images fool the discriminator** (but see the caveat: single-sample D-scoring makes the minibatch features degenerate, so this overstates fooling). Mean pairwise cosine similarity **0.654** (real digits 0.720; a first draw gave 0.694). CNN digit recognizer on 200 generated images: **largest class 8 at 74/200 (37%), mean confidence 0.655** — spread across all 10 classes but no recognizable digits. Verdict: **negative — no real digits; the run was stopped at epoch 6 of 12 because the discriminator was dominating (D loss 1.03 → 0.44 while G loss 0.82 → 1.73) and the samples are blobby noise**. Minibatch discrimination fixed the identical-output collapse (cosine 0.953 → 0.654) but did not produce digits. Batched + C-accelerated (33.9 ms/sample vs ~500 ms/sample for v1). Re-verified from the saved weights (`tools/verify_gan_v2.py`: D(real) exact). Sample images are saved as ASCII art in `examples/gan_v2_samples.txt`. The generator is unchanged from v1, so `demo/gan.js` still ports it; the discriminator's minibatch features mean the old demo cannot D-score v2 weights (see `docs/gan_v2_notes.md`). Load it in Python with `from nn import load; load("gan-v2")` — the registry never claims it draws real digits. |
 
 The GPT also runs in the browser: `demo/gpt.html` ships the real
-trained weights (`demo/gpt_weights.js`, re-exported from the 300-step
-model) and generates text live, verified with Node
-(`tools/verify_gpt_demo.py`: logits match the Python model to
-1.3e-15, greedy 20-token continuation identical).
+trained weights (`demo/gpt_long_weights.js`, re-exported from the
+3250-step model — a drop-in swap for `demo/gpt_weights.js`, same
+architecture) and generates text live, verified with Node (logits
+match the Python model to 3.6e-15, greedy 20-token continuation
+identical). If the long weights fail to load, the page falls back
+to the 300-step weights (`demo/gpt_weights.js`).
+
+Quoted samples from the 3,250-step model (temperature 0.8, top_k 40,
+seed 1234, 80 new tokens — verbatim from
+`benchmarks/gpt_results_long.json`):
+
+> `First Citizen:` → "You, so that of faces reman the friege / Ching thou; fair cratand the to to can st"
+>
+> `ROMEO:` → "Your poor apitiie I ware and the whe made and doow ill? / Thing Citizen: / Than and"
+>
+> `To be, or not to be` → "beth would father ea no people, / Norse, o' that of to hare cratce it them! / Cin! Con"
+>
+> `HAMLET:` → "Your poor aperiencans people, / Meast Joake and eyes haps by the him. / SICINIUS: / U"
+
+Readability, honestly: real words now dominate (~69% of generated
+words appear in Tiny Shakespeare, ~73% counting real English words
+outside this excerpt), speaker labels appear, and punctuation and
+line breaks work — but roughly 1 word in 4 is invented (`reman`,
+`friege`, `cratand`, `apitiie`, `doow`, `aperiencans`, `Meast`,
+`Joake`, `cratce`) and no sentence is grammatical or followable
+end-to-end. It is word salad with real words, not Shakespeare.
+What would plausibly fix it: substantially lower val loss (well
+below ~1.7, judging by the slope — each 0.1 of val bought visibly
+better text) and/or a bigger model trained far longer, or a
+word-level model. The 107k-param char model at constant lr 0.004
+has plateaued around val 1.9; more steps at this lr will not get
+there.
 
 ### Optimizers — measured on an ill-conditioned bowl
 
@@ -295,12 +426,12 @@ This project goes further, in pure Python with no dependencies:
 | Adam / RMSprop / schedules | ❌ | ✅ + clipping + early stopping + AdamW + Muon |
 | Model save / load | ❌ | ✅ JSON, bit-identical roundtrip |
 | Autograd engine | ❌ (except micrograd) | ✅ `Value` + `backward()`, max grad-check error 2.1e-10 |
-| GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 2.42, val loss 2.44 (300 steps), browser demo |
-| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict |
+| GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 1.63, val loss 1.91 (3250 steps, plateaued), browser demo — samples much better but still not coherent sentences |
+| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6 |
 | More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
-| Tests | few | **288, all passing, incl. gradient checks** |
+| Tests | few | **372, all passing, incl. gradient checks** |
 | Browser demo | ❌ | ✅ XOR visualizer + handwritten-digit canvas + GPT text demo |
 
 ## How to run
@@ -343,11 +474,29 @@ python3 benchmarks/run_cifar10.py       # subset version (2,000 / 500),
 # Generative models
 python3 benchmarks/run_gpt.py           # tiny GPT, 30 steps
 python3 benchmarks/run_gpt_300.py       # tiny GPT, 300 steps (~2 h)
+python3 benchmarks/run_gpt_long.py      # tiny GPT, continued to
+                                        # 3,250 steps (~5.5 h, resumable)
 python3 benchmarks/run_gan.py           # vanilla GAN, 10 epochs on
                                         # 300 MNIST images (~25 min)
 python3 benchmarks/run_gan_resumable.py # vanilla GAN, resumable:
                                         # 12 epochs on 2,000 images
                                         # (~2 h 40 m training)
+python3 benchmarks/run_gan_v2.py        # GAN v2 (minibatch
+                                        # discrimination), 6 epochs on
+                                        # full 60,000 MNIST (~3.4 h;
+                                        # stopped: negative result)
+
+# Letters & words
+python3 benchmarks/run_emnist_letters.py # letter CNN, full EMNIST
+                                        # Letters 124,800 / 20,800
+                                        # (~1.25 h)
+python3 benchmarks/run_words.py         # word recognition on 200
+                                        # synthetic words (~30 s, needs
+                                        # the letter model)
+
+# The easy API (one line per task -- see the Quickstart above)
+python3 quickstart.py                   # XOR + MNIST-quick + GPT
+                                        # sample, ~40 s, exit 0
 
 # Verify the demo GPT weights against the Python model
 python3 tools/verify_gpt_demo.py       # JS vs Python logits (1.3e-15)
@@ -364,7 +513,7 @@ python3 tools/verify_gan.py           # D(real) exact, fool rate,
 bash src/accel/build.sh                 # builds src/accel/_matmul.so
 python3 benchmarks/accel_bench.py       # measure the speedup yourself
 
-# Run the test suite (288 tests)
+# Run the test suite (372 tests)
 python3 tests/run_tests.py
 ```
 
@@ -381,14 +530,25 @@ Pages site for this repo) and:
 - **XOR visualizer** — see the decision boundary the network learned,
   **click anywhere** to classify that point live, hit **Retrain** to
   train a fresh network with a new random seed.
-- **Draw a digit** — draw a digit (0–9) on the canvas and a tiny
-  CNN (Conv2D + pooling + Dense, trained on 32,570 augmented MNIST
-  examples) classifies it live, with top-3 probabilities and a 14×14
-  preview of what the network actually sees.
+- **Draw a digit, a letter, or a word** — draw a digit (0–9) or a
+  letter (A–Z) on the canvas and a tiny CNN (Conv2D + pooling +
+  Dense) classifies it live, with top-3 probabilities and a 14×14
+  preview of what the network actually sees. The digit model was
+  trained on 32,570 augmented MNIST examples; the letter model
+  (toggle **Letters**) on the full 124,800-image EMNIST Letters set
+  and scores 87.79% raw / 87.40% canvas on its 20,800-image test
+  set. The **Words** toggle is experimental: it splits the drawing
+  into letters at the gaps between strokes and reads the whole word
+  with the letter CNN — on 200 synthetic test words it gets 50.5%
+  fully right (86.1% of letters right), because letter errors
+  multiply, and touching letters break the segmentation outright.
 - **Tiny GPT** (`demo/gpt.html`) — the 107,453-parameter Transformer
-  from `src/gpt.py`, with its real trained weights, generating text
-  live in your browser. Samples are weak after only 30 training
-  steps — the page says so.
+  from `src/gpt.py`, with its real trained weights (now the 3,250-step
+  model, val loss 1.91 — the page falls back to the 300-step weights
+  if they fail to load), generating text live in your browser.
+  Samples are much better than after 300 steps — ~69% real words,
+  speaker labels, working punctuation — but still no coherent
+  sentences. The page says so.
 - **Vanilla GAN** (`demo/gan.html`) — the generator from `src/gan.py`,
   generating 28&times;28 images live in your browser with its real
   trained weights, fetched at runtime from
@@ -433,6 +593,13 @@ build-your-own-neural-network/
 │   ├── gpt.py           # char GPT: tokenizer, 2-layer Transformer
 │   │                    # LM, training loop, sampling
 │   ├── gan.py           # vanilla GAN (generator + discriminator)
+│   ├── gan_v2.py        # batched GAN v2: minibatch discrimination
+│   │                    # / stddev / feature matching (negative result:
+│   │                    # collapse fixed, still no digits)
+│   ├── wordrec.py       # word recognition: column-gap segmentation
+│   │                    # + letter-CNN reading (experimental, 50.5%)
+│   ├── nn.py            # the easy API: MLP / CNN / Text / ImageGen /
+│   │                    # Words + load() registry of pre-trained models
 │   ├── fastmath.py      # flat-array matmul + im2col (stdlib-only
 │   │                    # speed, bit-identical results)
 │   ├── accel/           # optional hand-written C99 matmul
@@ -453,6 +620,11 @@ build-your-own-neural-network/
 │   ├── cifar10_model.json # CIFAR-10 CNN weights (52.18% test, full 10k)
 │   ├── gpt_model.json   # trained GPT weights, 30 steps (107,453 params)
 │   ├── gpt_model_300.json # trained GPT weights, 300 steps (val 2.44)
+│   ├── gpt_model_long.json # trained GPT weights, 3,250 steps (val 1.91)
+│   ├── gan_v2_model.json # GAN v2 weights, epoch 6 of 12 (stopped;
+│   │                    # negative result -- no real digits)
+│   ├── emnist_letter_model.json # letter CNN weights (87.79% test,
+│   │                    # full 20,800-image EMNIST Letters test set)
 │   └── tiny_shakespeare.txt # Tiny Shakespeare excerpt (public domain)
 ├── benchmarks/
 │   ├── run_mnist.py       # MLP on MNIST, reproducible, seeded
@@ -466,10 +638,20 @@ build-your-own-neural-network/
 │   ├── cifar10_results.json
 │   ├── run_gpt.py         # tiny GPT training, 30 steps
 │   ├── run_gpt_300.py     # tiny GPT training, 300 steps
+│   ├── run_gpt_long.py    # tiny GPT, continued to 3,250 steps
+│   │                      # (resumable, plateau-stopped)
 │   ├── gpt_results.json
+│   ├── gpt_results_long.json # long-run results: val curve, samples
 │   ├── run_gan.py         # vanilla GAN training, 10 epochs
 │   ├── run_gan_resumable.py # vanilla GAN, resumable checkpoints
 │   │                        # (12 epochs on 2,000 images)
+│   ├── run_gan_v2.py      # GAN v2 training, resumable (6 epochs on
+│   │                      # full 60,000 MNIST; stopped, negative)
+│   ├── gan_v2_results.json
+│   ├── run_emnist_letters.py # letter CNN, full EMNIST Letters
+│   ├── emnist_letter_results.json
+│   ├── run_words.py       # word recognition, 200 synthetic words
+│   ├── word_results.json
 │   ├── gan_results.json
 │   ├── gan_final.json       # final 12-epoch run (main result)
 │   ├── gan_config_baseline.json  # config search: baseline / A / B
@@ -530,6 +712,17 @@ build-your-own-neural-network/
 │   ├── verify_gan.py        # re-verifies the final GAN from its
 │   │                            # saved weights (D(real) exact, fool
 │   │                            # rate + mode-collapse check)
+│   ├── verify_gan_v2.py     # re-verifies GAN v2 from its saved
+│   │                        # weights (D metrics, cosine diversity,
+│   │                        # CNN digit-recognizer scoring)
+│   ├── verify_letter_model.py # re-verifies the letter model from
+│   │                        # its saved weights (exact match, raw +
+│   │                        # canvas, full 20,800-image test set)
+│   ├── verify_letters_js.js # JS-vs-Python check for the letter
+│   │                        # demo (max |diff| 4.72e-6)
+│   ├── verify_words_js.js   # JS-vs-Python check for the word demo
+│   │                        # (segments exact, max prob |diff|
+│   │                        # 3.10e-6)
 │   ├── gan_demo_check.js    # Node side of the GAN demo check
 │   │                            # (JS vs Python pixels + D scores)
 │   └── verify_full_models.py    # re-verifies the MLP + CNN from
@@ -572,26 +765,58 @@ build-your-own-neural-network/
 │   │                        # + results (regression test for a real
 │   │                        # incident: a smoke run once wiped the
 │   │                        # 96.31% MNIST model)
-│   └── run_tests.py         # run the whole suite (288 tests)
+│   ├── test_gan_v2.py       # GAN v2: gradient checks, v1
+│   │                        # equivalence, save/load, bit-identical
+│   │                        # resume, save guards, JS compatibility
+│   ├── test_gpt_long.py     # long GPT: architecture unchanged,
+│   │                        # recorded val loss reproduces, sample
+│   │                        # reproduces
+│   ├── test_emnist_letters.py # letter CNN: full-test accuracy,
+│   │                        # canvas accuracy, JS parity
+│   ├── test_words.py        # word pipeline: segmentation,
+│   │                        # normalisation, touching-letters limit
+│   ├── test_nn_api.py       # the easy API + registry (12 models,
+│   │                        # all ready) + dataset loaders
+│   ├── test_quickstart.py   # quickstart.py runs clean, exit 0
+│   └── run_tests.py         # run the whole suite (372 tests)
 ├── examples/
 │   ├── xor_example.py       # train XOR, print predictions + weights
 │   ├── iris_example.py      # train Iris, print accuracy + confusion
+│   ├── digit_example.py     # digit CNN / MLP in 3 lines
+│   ├── letter_example.py    # letter CNN in 3 lines
+│   ├── word_example.py      # word pipeline (digits until the
+│   │                        # letters model landed; now letters)
+│   ├── fashion_example.py   # Fashion-MNIST in 3 lines
+│   ├── cifar_example.py     # CIFAR-10 in 3 lines
+│   ├── gpt_example.py       # tiny GPT in 3 lines
+│   ├── gan_example.py       # vanilla GAN in 3 lines
+│   ├── regression_example.py # predict a number (R² = 1.00)
+│   ├── quickstart_example.py # thin wrapper over quickstart.py
 │   ├── gan_samples.txt      # GAN samples as ASCII art (honest: blobs)
-│   └── gan_samples_final.txt # final 12-epoch GAN samples (honest:
-│                             # mode-collapsed bright textures,
-│                             # no recognisable digit)
+│   ├── gan_samples_final.txt # final 12-epoch GAN samples (honest:
+│   │                         # mode-collapsed bright textures,
+│   │                         # no recognisable digit)
+│   └── gan_v2_samples.txt   # GAN v2 epoch-6 samples (honest: blobby
+│                            # noise, no recognisable digit)
 ├── demo/
-│   ├── index.html      # the demo page (XOR + draw-a-digit)
+│   ├── index.html      # the demo page (XOR + draw a digit, letter,
+│   │                    # or word -- one page, one honest line each)
 │   ├── gpt.html        # tiny GPT text-generation demo
 │   ├── gpt.js          # GPT inference in JavaScript
 │   ├── gpt_weights.js  # trained GPT weights (exported, 300-step model;
 │   │                    # 30-step weights kept locally at
 │   │                    # gpt_weights.js.bak30 — local backup, not in the repo)
+│   ├── gpt_long_weights.js # trained GPT weights, 3,250-step model
+│   │                    # (the demo loads these, with the 300-step
+│   │                    # file as fallback)
 │   ├── nn.js           # the XOR network in JavaScript
 │   ├── script.js       # XOR canvas UI
-│   ├── digit.js        # digit canvas UI + JS inference (CNN)
+│   ├── digit.js        # digit/letter/word canvas UI + JS inference
 │   ├── cnn_digit.js    # CNN forward pass in JavaScript
 │   ├── cnn_digit_weights.js # trained CNN demo weights (exported)
+│   ├── cnn_letter.js   # letter CNN forward pass (26 outputs)
+│   ├── letter_weights.js # trained letter demo weights (exported)
+│   ├── word.js         # word segmentation + normalisation in JS
 │   ├── gan.html        # vanilla GAN demo (weights fetched from
 │   │                    # Hugging Face at runtime)
 │   ├── gan.js          # GAN generator + discriminator in JavaScript
@@ -612,6 +837,14 @@ build-your-own-neural-network/
   saved weights (`tools/verify_new_models.py`); the GPT demo weights
   were additionally checked in Node against the Python model
   (`tools/verify_gpt_demo.py`: logits 1.3e-15, greedy identical).
+  The long GPT (val loss 1.9131, best 1.8903) was re-verified the
+  same way from its saved weights (`tests/test_gpt_long.py`), and
+  its demo weights in Node (logits 3.6e-15, greedy identical). The
+  letter model (87.79% raw / 87.40% canvas) was re-verified from
+  its saved weights on the full 20,800-image test set
+  (`tools/verify_letter_model.py`: exact match). GAN v2 was
+  re-verified from its saved weights (`tools/verify_gan_v2.py`:
+  D(real) exact).
   The digit demo model was measured the same way in JavaScript
   (`tools/measure_digit_full.py` + `tools/eval_js_digits.js`):
   96.87% raw / 97.02% canvas-transformed on the full test set.
@@ -634,18 +867,22 @@ build-your-own-neural-network/
   hand-drawn 7 read as 3 at 99.6%) that the augmented retraining
   fixed. It is also verified with Node (syntax, math, DOM wiring,
   JS-vs-Python predictions).
-- **Generative models are honestly weak.** The GPT trained for 300
-  steps — its samples now contain real words and Shakespeare-like
-  fragments, but are still mostly garbled, and greedy decoding
+- **Generative models are honestly weak.** The GPT trained for 3,250
+  steps (val loss 1.91, down from 2.44 at 300 steps) — its samples
+  now contain ~69% real words with speaker labels and working
+  punctuation, but still no coherent sentences, and greedy decoding
   repeats itself. The GAN was retrained for 12 epochs on 2,000
   images after a 3-config balance search, and reached near-equilibrium
   (D loss 0.7329, G loss 0.6973, 85% of generated images fool the
   discriminator) — but its samples are mode-collapsed bright-noise
   textures with no recognisable digit, so the score is not the
-  story. Both are real, measured, and labelled as what they are: a
-  working start, not a finished generator. More data (and, for the
-  GAN, architectural / diversity changes rather than more epochs)
-  would fix both; pure-Python speed is what limits them here.
+  story. GAN v2 (minibatch discrimination, 6 epochs on the full
+  60,000 MNIST images) fixed the identical-output collapse but
+  still drew no recognisable digits, and was stopped as a negative
+  result. All three are real, measured, and labelled as what they
+  are: a working start, not a finished generator. More data (and,
+  for the GAN, architectural / diversity changes rather than more
+  epochs) would fix both; pure-Python speed is what limits them here.
 - **CIFAR-10's loader needs NumPy importable** — only to unpickle
   the official batches (they store images as NumPy arrays). The
   arrays are converted to plain Python lists immediately, and no

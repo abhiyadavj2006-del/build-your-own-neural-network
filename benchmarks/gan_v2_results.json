@@ -1,0 +1,133 @@
+{
+  "model": "GAN v2 (batched, minibatch features + feature matching)",
+  "dataset": "MNIST",
+  "source_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+  "source_file": "data/mnist.npz",
+  "full_dataset": {
+    "train": 60000,
+    "test": 10000,
+    "image_size": "28x28"
+  },
+  "seed": 42,
+  "status": "STOPPED at epoch 6 of 12 planned -- discriminator dominance, negative result",
+  "stopped_reason": "D loss fell 1.0327 -> 0.4397 while G loss rose 0.8192 -> 1.7304 across epochs 2-6 (D dominating); epoch-6 generator evaluated right away: samples are blobby noise with fixed-position speckle artifacts, no recognizable digits (see examples/gan_v2_samples.txt). Continuing to epoch 12 (~3.5h more) was judged a waste: small-scale E6 already showed more epochs do not help, and the loss trend was worsening monotonically. Verdict: NO real digits.",
+  "architecture": {
+    "generator": [
+      100,
+      256,
+      784
+    ],
+    "generator_activations": [
+      "leaky_relu(0.2)",
+      "tanh"
+    ],
+    "discriminator": [
+      784,
+      256,
+      264,
+      1
+    ],
+    "discriminator_activations": [
+      "leaky_relu(0.2)",
+      "sigmoid"
+    ],
+    "minibatch_features": {
+      "md_mode": "md",
+      "md_kernels": 8,
+      "md_dim": 5
+    },
+    "feature_matching_lambda": 0.0,
+    "loss": "binary cross-entropy (+ feature matching on D hidden)",
+    "optimizer": "Adam lr_g=0.0003 (generator), lr_d=0.0001 (discriminator)",
+    "matmul_backend": "c"
+  },
+  "train_subset": 60000,
+  "train_images_seen": 360000,
+  "epochs_planned": 12,
+  "epochs": 6,
+  "batch_size": 128,
+  "learning_rate": 0.0002,
+  "lr_g": 0.0003,
+  "lr_d": 0.0001,
+  "g_steps": 3,
+  "d_steps": 1,
+  "label_smoothing": 0.1,
+  "latent_dim": 100,
+  "hidden_dim": 256,
+  "preprocessing": "pixels scaled to [-1, 1] (tanh range), per batch on the fly",
+  "generator_parameters": 227344,
+  "discriminator_parameters": 211465,
+  "total_parameters": 438809,
+  "d_losses_per_epoch": [
+    1.0326642396563335,
+    0.7419692654843462,
+    0.6111216795778305,
+    0.48293665851715534,
+    0.4561801492035343,
+    0.43966608262930956
+  ],
+  "g_losses_per_epoch": [
+    1.1135405804406637,
+    0.8191642809646072,
+    1.0519675848779375,
+    1.486387787111365,
+    1.6836407331833265,
+    1.7304143332993909
+  ],
+  "fm_losses_per_epoch": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "final_d_loss": 0.43966608262930956,
+  "final_g_loss": 1.7304143332993909,
+  "final_fm_loss": 0.0,
+  "discriminator_mean_p_real_on_real": 0.9821740051229869,
+  "discriminator_mean_p_real_on_generated": 0.9753733267510732,
+  "fraction_generated_called_real": 1.0,
+  "fraction_real_called_real": 1.0,
+  "mean_pairwise_cosine_generated": 0.6536432452583104,
+  "mean_pairwise_cosine_real": 0.7204961323161715,
+  "cnn_recognizer": {
+    "predicted_class_histogram": {
+      "0": 4,
+      "1": 4,
+      "2": 30,
+      "3": 18,
+      "4": 35,
+      "5": 10,
+      "6": 4,
+      "7": 4,
+      "8": 74,
+      "9": 17
+    },
+    "mean_top1_confidence": 0.6553638260592827,
+    "mean_probability_vector": [
+      0.025,
+      0.029,
+      0.145,
+      0.084,
+      0.185,
+      0.06,
+      0.031,
+      0.035,
+      0.293,
+      0.111
+    ]
+  },
+  "eval_n": 200,
+  "eval_caveat": "D(fake)/fool rate are measured by discriminating single samples, where the minibatch-discrimination features are degenerate (batch of 1), so they overstate fooling; the CNN + cosine + visual samples are the trustworthy signals.",
+  "training_time_seconds": 12194.14,
+  "total_time_seconds": 12206.11,
+  "seconds_per_epoch": 2032.4,
+  "ms_per_sample": 33.9,
+  "samples_file": "examples/gan_v2_samples.txt",
+  "samples_note": "ASCII-art rendering of real generator outputs; no PNG produced.",
+  "weights_file": "data/gan_v2_model.json",
+  "log_file": "benchmarks/gan_v2.log",
+  "checkpoint_file": "data/gan_v2_checkpoint.json",
+  "resume_note": "Trained with run_gan_v2.py: one epoch at a time with a full checkpoint (weights + Adam moments + rng state) after every epoch. The resumed trajectory is bit-identical to an uninterrupted run (see tests/test_gan_v2.py)."
+}

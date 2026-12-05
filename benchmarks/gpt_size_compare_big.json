@@ -1,0 +1,79 @@
+{
+  "experiment": "gpt size comparison (big)",
+  "config": {
+    "n_layer": 3,
+    "n_embd": 64,
+    "n_head": 4,
+    "block_size": 64,
+    "d_ff": 256,
+    "steps": 150,
+    "batch_size": 4,
+    "lr": 0.004,
+    "clip": 1.0,
+    "seed": 42,
+    "val_batches": 16
+  },
+  "parameters": 157181,
+  "val_curve": [
+    {
+      "step": 0,
+      "val_loss": 4.818124633254184
+    },
+    {
+      "step": 50,
+      "val_loss": 3.210914905506634
+    },
+    {
+      "step": 100,
+      "val_loss": 3.1810699826538937
+    },
+    {
+      "step": 150,
+      "val_loss": 3.1922371842823036
+    }
+  ],
+  "train_curve": [
+    {
+      "step": 50,
+      "train_loss": 3.6231870236526653
+    },
+    {
+      "step": 100,
+      "train_loss": 3.2352498299140344
+    },
+    {
+      "step": 150,
+      "train_loss": 3.310762720333666
+    }
+  ],
+  "val_loss_initial": 4.818124633254184,
+  "val_loss_final": 3.1922371842823036,
+  "train_wall_seconds": 2091.4,
+  "samples": [
+    {
+      "prompt": "First Citizen:\n",
+      "text": "First Citizen:\nue\ntthi o  obih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "ROMEO:\n",
+      "text": "ROMEO:\nue\ntthi o  ocih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "To be, or not to be",
+      "text": "To be, or not to beue\ntthi o  obih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "HAMLET:\n",
+      "text": "HAMLET:\nue\ntthi o  ocih   \neu feh hAhiec,tee\ne\n ed h h tou a Ir  u r ecareoerseorW  e er",
+      "temperature": 0.8,
+      "top_k": 40
+    }
+  ],
+  "weights_file": "data/gpt_compare_big.json"
+}

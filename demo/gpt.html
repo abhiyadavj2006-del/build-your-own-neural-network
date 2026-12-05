@@ -60,67 +60,91 @@ embedding + 2 causal transformer blocks + language-model head.</p>
 <pre id="out"></pre>
 
 <p class="sub">Model: <span id="info"></span><br>
-Weights: <code>gpt_weights.js</code> (exported from the trained Python
-model, <code>data/gpt_model.json</code>). Forward pass:
-<code>gpt.js</code> — plain JavaScript, verified against the Python
-model with node (logits match to ~2e-15, greedy generation identical).</p>
-<code>python3 benchmarks/run_gpt.py</code>; results in
-<code>benchmarks/gpt_results.json</code>.</p>
+Weights: <code>gpt_long_weights.js</code> (exported from the trained
+Python model, <code>data/gpt_model_long.json</code> — 3,250 steps,
+val loss 1.91). Forward pass: <code>gpt.js</code> — plain JavaScript,
+verified against the Python model with node (logits match to
+~3.6e-15, greedy generation identical). If the long weights fail to
+load, the page falls back to the 300-step weights
+(<code>gpt_weights.js</code>, val loss 2.44).</p>
+<p class="sub">Train it yourself:
+<code>python3 benchmarks/run_gpt_long.py</code>; results in
+<code>benchmarks/gpt_results_long.json</code>.</p>
 
-<script src="gpt_weights.js"></script>
 <script src="gpt.js"></script>
 <script>
 (function () {
-  var status = document.getElementById('status');
-  var go = document.getElementById('go');
-  var greedyBtn = document.getElementById('greedy');
-  var out = document.getElementById('out');
-  var model;
-  try {
-    model = new GPTJS.GPT(GPT_WEIGHTS, GPT_CHARS);
-    var cfg = GPT_WEIGHTS.config;
-    // num_parameters is recorded at export time (see export step).
-    var params = GPT_WEIGHTS.num_parameters;
-    document.getElementById('info').textContent =
-      cfg.n_layer + ' layers, d=' + cfg.n_embd + ', ' + cfg.n_head +
-      ' heads, block ' + cfg.block_size + ', vocab ' + model.vocabSize +
-      ', ' + params.toLocaleString() + ' parameters';
-    status.textContent = 'Ready — model loaded in your browser.';
-    go.disabled = false;
-  } catch (e) {
-    status.textContent = 'Could not load the model: ' + e.message;
-    return;
+  // Weights load with a graceful fallback: the 3,250-step weights
+  // first, the 300-step weights if they fail to load (e.g. an old
+  // cached copy of the page). initGPT() only runs once weights
+  // are present.
+  function loadScript(src, onload, onerror) {
+    var s = document.createElement('script');
+    s.src = src;
+    s.onload = onload;
+    s.onerror = onerror;
+    document.head.appendChild(s);
   }
 
-  function generate(temp, topK) {
-    var prompt = document.getElementById('prompt').value;
-    var n = parseInt(document.getElementById('nchars').value, 10) || 200;
-    var t0 = performance.now();
-    go.disabled = true;
-    greedyBtn.disabled = true;
-    status.textContent = 'Generating…';
-    // Let the UI update before the (synchronous, ~1s) generation.
-    setTimeout(function () {
-      try {
-        var ids = model.generate(model.encode(prompt), n,
-          { temperature: temp, topK: topK || null, context: 32 });
-        out.textContent = model.decode(ids);
-        var secs = ((performance.now() - t0) / 1000).toFixed(1);
-        status.textContent = 'Done in ' + secs + 's (' + n + ' chars).';
-      } catch (e) {
-        status.textContent = 'Error: ' + e.message;
-      }
+  function initGPT() {
+    var status = document.getElementById('status');
+    var go = document.getElementById('go');
+    var greedyBtn = document.getElementById('greedy');
+    var out = document.getElementById('out');
+    var model;
+    try {
+      model = new GPTJS.GPT(GPT_WEIGHTS, GPT_CHARS);
+      var cfg = GPT_WEIGHTS.config;
+      // num_parameters is recorded at export time (see export step).
+      var params = GPT_WEIGHTS.num_parameters;
+      document.getElementById('info').textContent =
+        cfg.n_layer + ' layers, d=' + cfg.n_embd + ', ' + cfg.n_head +
+        ' heads, block ' + cfg.block_size + ', vocab ' + model.vocabSize +
+        ', ' + params.toLocaleString() + ' parameters';
+      status.textContent = 'Ready — model loaded in your browser.';
       go.disabled = false;
-      greedyBtn.disabled = false;
-    }, 30);
+    } catch (e) {
+      status.textContent = 'Could not load the model: ' + e.message;
+      return;
+    }
+
+    function generate(temp, topK) {
+      var prompt = document.getElementById('prompt').value;
+      var n = parseInt(document.getElementById('nchars').value, 10) || 200;
+      var t0 = performance.now();
+      go.disabled = true;
+      greedyBtn.disabled = true;
+      status.textContent = 'Generating…';
+      // Let the UI update before the (synchronous, ~1s) generation.
+      setTimeout(function () {
+        try {
+          var ids = model.generate(model.encode(prompt), n,
+            { temperature: temp, topK: topK || null, context: 32 });
+          out.textContent = model.decode(ids);
+          var secs = ((performance.now() - t0) / 1000).toFixed(1);
+          status.textContent = 'Done in ' + secs + 's (' + n + ' chars).';
+        } catch (e) {
+          status.textContent = 'Error: ' + e.message;
+        }
+        go.disabled = false;
+        greedyBtn.disabled = false;
+      }, 30);
+    }
+
+    go.addEventListener('click', function () {
+      var temp = parseFloat(document.getElementById('temp').value);
+      var topK = parseInt(document.getElementById('topk').value, 10);
+      generate(temp, topK);
+    });
+    greedyBtn.addEventListener('click', function () { generate(0, null); });
   }
 
-  go.addEventListener('click', function () {
-    var temp = parseFloat(document.getElementById('temp').value);
-    var topK = parseInt(document.getElementById('topk').value, 10);
-    generate(temp, topK);
+  loadScript('gpt_long_weights.js', initGPT, function () {
+    loadScript('gpt_weights.js', initGPT, function () {
+      document.getElementById('status').textContent =
+        'Could not load the model weights.';
+    });
   });
-  greedyBtn.addEventListener('click', function () { generate(0, null); });
 })();
 </script>
 </body>
