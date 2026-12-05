@@ -213,6 +213,18 @@ if (typeof document !== 'undefined') {
     // as drawPreview. A single segment fills the box exactly like
     // Digits/Letters mode; no segments (blank word) leaves the
     // preview white.
+    //
+    // The grid is masked to the segment's own columns before the
+    // call: segmentToInput's 28x28 sampling window spans
+    // +-13.5/scale source pixels around the segment's bbox centre,
+    // and for a tall narrow segment (scale = 20/max(w, h)) that is
+    // far wider than the segment itself -- so without masking the
+    // neighbouring letters bleed into the tile (live bug 2026-12-05:
+    // drawing "HI" previewed three shapes, "HHI", two components
+    // in each tile). The mask is preview-only: recognizeWord still
+    // feeds the classifier the unmasked input, so classification,
+    // the measured word accuracy and the JS/Python parity are
+    // untouched.
     function drawWordPreview(grid, segments) {
       previewCtx.fillStyle = '#ffffff';
       previewCtx.fillRect(0, 0, preview.width, preview.height);
@@ -221,7 +233,13 @@ if (typeof document !== 'undefined') {
       const cell = preview.width / (14 * segments.length);
       const yOff = (preview.height - 14 * cell) / 2;
       segments.forEach((seg, i) => {
-        const input = segmentToInput(grid, SIZE, SIZE, seg[0], seg[1],
+        const masked = grid.slice();
+        for (let r = 0; r < SIZE; r++) {
+          const base = r * SIZE;
+          for (let c = 0; c < seg[0]; c++) masked[base + c] = 255;
+          for (let c = seg[1] + 1; c < SIZE; c++) masked[base + c] = 255;
+        }
+        const input = segmentToInput(masked, SIZE, SIZE, seg[0], seg[1],
           250, false);
         if (!input) return;
         for (let r = 0; r < 14; r++) {

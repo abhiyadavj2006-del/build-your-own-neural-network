@@ -252,7 +252,14 @@ class TestWordDemo(unittest.TestCase):
         14x14 input and a word has several segments.
         tools/verify_word_preview.js drives the real classifyWord
         path in a fake DOM (two separated bars) and checks the
-        preview got one ink tile per segment, side by side."""
+        preview got one ink tile per segment, side by side.
+
+        Second regression (live-browser bug, 2026-12-05, same day):
+        drawing "HI" previewed THREE shapes ("HHI") -- each tile
+        held its own letter plus a bleed of the neighbour, because
+        segmentToInput's 28x28 sampling window is wider than a tall
+        narrow segment. The harness's H+I case asserts exactly 2
+        bands and exactly one dark connected component per tile."""
         out = subprocess.run(["node", VERIFY_PREVIEW_JS],
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0,
@@ -263,9 +270,14 @@ class TestWordDemo(unittest.TestCase):
         self.assertEqual(res["segments"], 2)
         self.assertEqual(res["bands"], 2)
         self.assertGreater(res["darkCells"], 0)
+        h = res["cases"]["h"]
+        self.assertEqual(h["segments"], 2)
+        self.assertEqual(h["bands"], 2)
+        self.assertEqual(h["components"], [1, 1])
         print(f"\n  word preview: {res['segments']} segments, "
               f"{res['darkCells']} dark cells in {res['bands']} bands "
-              f"(word {res['word']!r})")
+              f"(word {res['word']!r}); H+I case: {h['bands']} bands, "
+              f"components {h['components']} (word {h['word']!r})")
 
     def test_word_model_info_matches_results(self):
         with open(RESULTS_JSON) as f:
