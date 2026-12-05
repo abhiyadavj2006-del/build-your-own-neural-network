@@ -232,7 +232,23 @@ class TestWordDemo(unittest.TestCase):
         print("\n  Word mode present in demo/index.html + demo/digit.js; "
               "Digit/Letter wiring intact")
 
-    def test_word_js_syntax(self):
+    def test_digit_js_cache_busted(self):
+        """Regression (live-browser incident, 2026-12-05): the Words
+        preview fix (column mask in drawWordPreview) was pushed and
+        verified live on the server, but a live re-test minutes later
+        still showed the old "HHI" preview -- the browser ran a STALE
+        cached copy of digit.js. The script tag must therefore carry
+        a version query (?v=N, bumped on every digit.js change) so
+        browsers and the Pages CDN can never serve a stale copy
+        again. The preview logic itself was proven correct offline
+        (400-geometry sweep + old-vs-new A/B: old FAILS [2,2], new
+        PASSES [1,1] on the identical drawing)."""
+        with open(INDEX_HTML) as f:
+            html = f.read()
+        self.assertRegex(html, r'digit\.js\?v=\d+',
+                         "index.html must load digit.js with a version "
+                         "query (?v=N) so live tests never run a stale "
+                         "cached copy")
         out = subprocess.run(["node", "--check", WORD_JS],
                              capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stderr)

@@ -152,6 +152,12 @@ load("mnist")</code>.</p>
 <script src="letter_weights.js"></script>
 <script src="cnn_letter.js"></script>
 <script src="word.js"></script>
-<script src="digit.js"></script>
+<!-- digit.js is version-pinned (?v=2): browsers and the Pages CDN
+     cache the file, and on 2026-12-05 a live re-test ran a STALE
+     cached copy of digit.js (pre-mask) minutes after the fix was
+     pushed, showing the old "HHI" preview bug even though the fixed
+     file was already live on the server. Bump the version whenever
+     digit.js changes so a live test can never run a stale copy. -->
+<script src="digit.js?v=2"></script>
 </body>
 </html>
