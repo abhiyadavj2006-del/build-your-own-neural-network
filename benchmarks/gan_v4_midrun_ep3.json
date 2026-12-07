@@ -1,0 +1,49 @@
+{
+  "model": "DCGAN v4 (mid-run checkpoint eval)",
+  "epochs_done": 3,
+  "train_seconds": 0.0,
+  "d_losses": [
+    0.6440633903275131,
+    0.6018326096784102,
+    0.6382232145547708
+  ],
+  "g_losses": [
+    0.6649233976177021,
+    0.7233027300667857,
+    0.8037894831444633
+  ],
+  "d_mean_p_real_on_real": 0.4824,
+  "d_mean_p_real_on_fake": 0.4236,
+  "fraction_fake_called_real": 0.04,
+  "fraction_real_called_real": 0.395,
+  "mean_pairwise_cosine_fake": 0.7849,
+  "mean_pairwise_cosine_real": 0.7202,
+  "cnn_recognizer": {
+    "predicted_class_histogram": {
+      "0": 0,
+      "1": 2,
+      "2": 10,
+      "3": 2,
+      "4": 50,
+      "5": 2,
+      "6": 9,
+      "7": 1,
+      "8": 111,
+      "9": 13
+    },
+    "mean_top1_confidence": 0.6230433810674971,
+    "mean_probability_vector": [
+      0.008,
+      0.018,
+      0.08,
+      0.024,
+      0.241,
+      0.032,
+      0.061,
+      0.009,
+      0.431,
+      0.097
+    ]
+  },
+  "eval_n": 200
+}

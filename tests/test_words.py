@@ -5,9 +5,9 @@ benchmarks/run_words.py, demo/word.js).
 Column-gap segmentation of a drawn word into letters, each read by
 Track 4's letter CNN. The headline numbers are measured by
 benchmarks/run_words.py on 200 synthetic words (see
-benchmarks/word_results.json): normal spacing 50.5% whole-word
-(101/200), 86.12% per-letter (819/951), 1 segmentation error;
-tight spacing 51.5% (103/200), 86.48% (819/947), 2 errors.
+benchmarks/word_results.json): normal spacing 50.0% whole-word
+(100/200), 87.38% per-letter (831/951), 1 segmentation error;
+tight spacing 50.0% (100/200), 86.91% (823/947), 2 errors.
 
 This file checks, against the shipped letter weights:
 1. The word list is deterministic and well-formed; synthetic words

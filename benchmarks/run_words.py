@@ -277,7 +277,7 @@ def main():
     print("\n[3/5] letter model (Track 4, loaded from disk, not retrained)")
     net = load_letter_model()
     print("  data/emnist_letter_model.json: 20,266 params, "
-          "87.79% raw / 87.40% canvas on the 20,800-image test set")
+          "88.45% raw / 88.11% canvas on the 20,800-image test set")
 
     print("\n[4/5] evaluation -- normal spacing (gap 2-6 px)")
     rng_eval = random.Random(args.seed + 1)
@@ -334,11 +334,11 @@ def main():
         "letter_model": {
             "file": "data/emnist_letter_model.json",
             "params": 20266,
-            "raw_test_accuracy": 0.8779,
-            "canvas_test_accuracy": 0.8740,
+            "raw_test_accuracy": 0.8845,
+            "canvas_test_accuracy": 0.8811,
             "test_total": 20800,
-            "weak_letters": {"L": 0.594, "G": 0.604, "Q": 0.772,
-                             "I": 0.791},
+            "weak_letters": {"L": 0.674, "G": 0.672, "Q": 0.734,
+                             "I": 0.770},
         },
         "word_list": {
             "source": "data/tiny_shakespeare.txt vocabulary",

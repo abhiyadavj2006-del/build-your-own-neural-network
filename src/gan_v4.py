@@ -147,6 +147,11 @@ class BatchedConv2D:
     def num_parameters(self):
         return len(self.W) + len(self.b)
 
+    def mark_dirty(self):
+        # No weight cache in this layer (forward reads self.W directly);
+        # present so networks can invalidate every layer uniformly.
+        pass
+
     # -- shape helpers ------------------------------------------------------
     def _pad_amounts(self, h, w):
         """(pad_top, pad_bottom, pad_left, pad_right) for "same" padding."""
@@ -388,6 +393,18 @@ class Generator4:
             pairs.extend(layer.adam_pairs())
         return pairs
 
+    def mark_dirty(self):
+        """Drop every layer's cached weight transform after an Adam step.
+
+        BatchedDense caches W transposed; BatchedAdam updates W in place
+        and never invalidates the cache, so without this call the dense
+        forward keeps using the transpose of the weights as they were
+        when the cache was first built (frozen at init for the whole
+        run). See tests/test_gan_v4_stale_cache.py.
+        """
+        for layer in self.layers:
+            layer.mark_dirty()
+
     def num_parameters(self):
         return sum(layer.num_parameters() for layer in self.layers)
 
@@ -435,6 +452,16 @@ class Discriminator4:
         for layer in self.layers:
             pairs.extend(layer.adam_pairs())
         return pairs
+
+    def mark_dirty(self):
+        """Drop every layer's cached weight transform after an Adam step.
+
+        Same stale-cache hazard as Generator4.mark_dirty: without this,
+        the fc forward keeps using the transpose of its initial weights
+        for the whole run. See tests/test_gan_v4_stale_cache.py.
+        """
+        for layer in self.layers:
+            layer.mark_dirty()
 
     def num_parameters(self):
         return sum(layer.num_parameters() for layer in self.layers)
@@ -585,6 +612,11 @@ class GANv4:
         grad = [(p - 0.0) / (2 * bsz) for p in probs]
         self.discriminator.backward_from_logits(grad, bsz)
         self.opt_d.step(self.discriminator.adam_pairs())
+        # BatchedAdam updates W in place; the fc layer caches W
+        # transposed, so the cache must be dropped or the next forward
+        # reuses the pre-step weights (stale-cache bug: the fc forward
+        # stayed frozen at its initial weights for the whole run).
+        self.discriminator.mark_dirty()
         return loss / (2 * bsz)
 
     def _train_generator_batch(self, batch_size):
@@ -600,6 +632,10 @@ class GANv4:
         grad_x = self.discriminator.backward_from_logits(grad, batch_size)
         self.generator.backward(grad_x, batch_size)
         self.opt_g.step(self.generator.adam_pairs())
+        # Same stale-cache hazard as the discriminator step: drop the
+        # fc layer's cached transpose or the generator's fc1 forward
+        # stays frozen at its initial weights.
+        self.generator.mark_dirty()
         return loss
 
     # -- full training -------------------------------------------------------

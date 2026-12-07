@@ -1,0 +1,35 @@
+# gan_v4_training.service -- GAN v4 full training run
+# (build-your-own-neural-network, DCGAN, pure Python stdlib)
+#
+# CANONICAL copy lives in the repo (persistent home storage):
+#   ~/workspace/neural-network/gan_v4_training.service
+# Installed copy: /etc/systemd/system/gan_v4_training.service
+# (re-install from the canonical copy after a VM replacement wipes /etc)
+#
+# The training script is restart-proof: it resumes from
+# data/gan_v4_checkpoint.json (per-epoch, atomic tmp+rename), so a boot
+# mid-run loses at most the epoch in progress. The script exits 0 when
+# the 10 epochs are done, so Restart=on-failure never relaunches a
+# finished run. Start limits bound crash loops.
+#
+# DO NOT start this while a manual nohup training process is alive --
+# two trainers would fight over the same checkpoint. Enable it so the
+# next boot auto-resumes; the manual process is the live one until then.
+
+[Unit]
+Description=GAN v4 full training run (build-your-own-neural-network)
+After=default.target
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=/home/hatch/workspace/neural-network
+ExecStart=/usr/bin/python3 -u benchmarks/run_gan_v4.py --train-n 60000 --epochs 10 --batch-size 32 --cnn-eval
+StandardOutput=append:/home/hatch/workspace/neural-network/benchmarks/gan_v4_full.log
+StandardError=inherit
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=default.target

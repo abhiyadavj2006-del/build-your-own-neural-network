@@ -1,0 +1,146 @@
+{
+  "experiment": "gpt size comparison (small)",
+  "lr_schedule": "cosine 0.004->0.0001 over 500 steps",
+  "config": {
+    "n_layer": 2,
+    "n_embd": 64,
+    "n_head": 4,
+    "block_size": 64,
+    "d_ff": 256,
+    "steps": 500,
+    "batch_size": 4,
+    "lr": 0.004,
+    "clip": 1.0,
+    "seed": 42,
+    "val_batches": 16
+  },
+  "parameters": 107453,
+  "val_curve": [
+    {
+      "step": 0,
+      "val_loss": 4.620572995387068
+    },
+    {
+      "step": 50,
+      "val_loss": 3.2124956792819273
+    },
+    {
+      "step": 100,
+      "val_loss": 3.1801030618702577
+    },
+    {
+      "step": 150,
+      "val_loss": 2.888377544310368
+    },
+    {
+      "step": 200,
+      "val_loss": 2.6356234423599196
+    },
+    {
+      "step": 250,
+      "val_loss": 2.5372948537610336
+    },
+    {
+      "step": 300,
+      "val_loss": 2.458511770493495
+    },
+    {
+      "step": 350,
+      "val_loss": 2.430745249367562
+    },
+    {
+      "step": 400,
+      "val_loss": 2.4181994483876608
+    },
+    {
+      "step": 450,
+      "val_loss": 2.3930029569273303
+    },
+    {
+      "step": 500,
+      "val_loss": 2.385288373720502
+    }
+  ],
+  "train_curve": [
+    {
+      "step": 50,
+      "train_loss": 3.6121490973877015,
+      "lr": 0.00390456020677555
+    },
+    {
+      "step": 100,
+      "train_loss": 3.229419692668356,
+      "lr": 0.0036275831390311475
+    },
+    {
+      "step": 150,
+      "train_loss": 2.9848991389482658,
+      "lr": 0.0031961812419703224
+    },
+    {
+      "step": 200,
+      "train_loss": 2.6498065153068544,
+      "lr": 0.0026525831390311477
+    },
+    {
+      "step": 250,
+      "train_loss": 2.518897630150761,
+      "lr": 0.00205
+    },
+    {
+      "step": 300,
+      "train_loss": 2.402704073591677,
+      "lr": 0.0014474168609688528
+    },
+    {
+      "step": 350,
+      "train_loss": 2.5045375580577525,
+      "lr": 0.0009038187580296777
+    },
+    {
+      "step": 400,
+      "train_loss": 2.484618998499371,
+      "lr": 0.0004724168609688527
+    },
+    {
+      "step": 450,
+      "train_loss": 2.471002503948438,
+      "lr": 0.00019543979322445064
+    },
+    {
+      "step": 500,
+      "train_loss": 2.214000183850256,
+      "lr": 0.0001
+    }
+  ],
+  "val_loss_initial": 4.620572995387068,
+  "val_loss_final": 2.385288373720502,
+  "train_wall_seconds": 3162.6,
+  "samples": [
+    {
+      "prompt": "First Citizen:\n",
+      "text": "First Citizen:\nnd\nYot.\n\nE thel,\nA mucire pellf ethe\nRANIUS:\nS:\nTo hanil wer he, moroumer alighe",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "ROMEO:\n",
+      "text": "ROMEO:\nWhator,\nTh thef ca nvaref pelle fre.\n\n\nCONENIUS:\nWhacer bulo inde's tingr all ou",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "To be, or not to be",
+      "text": "To be, or not to beta wos,\nWhat soe a mucios peee hat o naipe pem wow hank buit indeas tlith all ou",
+      "temperature": 0.8,
+      "top_k": 40
+    },
+    {
+      "prompt": "HAMLET:\n",
+      "text": "HAMLET:\nYo wos- that sod a nucipn pellf ethe\nTUS:\nAn oftho, Thil wer he, morlond, alf ou",
+      "temperature": 0.8,
+      "top_k": 40
+    }
+  ],
+  "weights_file": "data/gpt_compare_cos_small.json"
+}

@@ -27,11 +27,11 @@
 
    Measured accuracy (benchmarks/run_words.py, 200 synthetic words
    built from held-out EMNIST Letters test images, mean length 4.77):
-   normal spacing (gap 2-6 px): 50.5% whole-word (101/200), 86.12%
-   per-letter (819/951), 1 segmentation error. Tight spacing (gap
-   0-1 px): 51.5% whole-word (103/200), 86.48% per-letter (819/947),
+   normal spacing (gap 2-6 px): 50.0% whole-word (100/200), 87.38%
+   per-letter (831/951), 1 segmentation error. Tight spacing (gap
+   0-1 px): 50.0% whole-word (100/200), 86.91% per-letter (823/947),
    2 segmentation errors. Words are hard because per-letter errors
-   multiply: 0.874^5 is about 51% for a 5-letter word even with
+   multiply: 0.881^5 is about 53% for a 5-letter word even with
    perfect segmentation -- and segmentation is nearly free on these
    synthetic words (EMNIST letters carry ~4 px empty margins, so
    even a 0 px gap leaves ~8 empty columns). Real handwriting has no
@@ -42,18 +42,18 @@
 
 'use strict';
 
-// Measured numbers (benchmarks/word_results.json, 2026-12-04).
+// Measured numbers (benchmarks/word_results.json, 2026-12-07).
 const WORD_MODEL_INFO = {
-  wordAccuracyNormal: 0.505,
-  wordCorrectNormal: 101,
-  wordAccuracyTight: 0.515,
-  wordCorrectTight: 103,
+  wordAccuracyNormal: 0.5,
+  wordCorrectNormal: 100,
+  wordAccuracyTight: 0.5,
+  wordCorrectTight: 100,
   wordTotal: 200,
-  letterAccuracyNormal: 0.8612,
-  letterCorrectNormal: 819,
+  letterAccuracyNormal: 0.8738,
+  letterCorrectNormal: 831,
   letterTotalNormal: 951,
-  letterAccuracyTight: 0.8648,
-  letterCorrectTight: 819,
+  letterAccuracyTight: 0.8691,
+  letterCorrectTight: 823,
   letterTotalTight: 947,
   segmentationErrorsNormal: 1,
   segmentationErrorsTight: 2,

@@ -11,12 +11,13 @@ honest, simple path first and measures it:
     was trained on) -> Track 4 LetterCNN per segment -> join letters.
 
 No new model is trained here: the letter recognizer is Track 4's
-`data/emnist_letter_model.json` (tiny CNN, 20,266 params, 87.79% raw
-/ 87.40% canvas on the full EMNIST Letters test set). Word accuracy
-is therefore bounded by per-letter accuracy: for a 5-letter word at
-87.4% per letter, independent errors give ~0.874**5 = 51% whole-word
-accuracy even with PERFECT segmentation. The weak letters (L 59.4%,
-G 60.4%, Q 77.2%, I 79.1%) drag words containing them down further.
+`data/emnist_letter_model.json` (tiny CNN, 20,266 params, 88.45% raw
+/ 88.11% canvas on the full EMNIST Letters test set, 5 epochs). Word
+accuracy is therefore bounded by per-letter accuracy: for a 5-letter
+word at 88.1% per letter, independent errors give ~0.881**5 = 53%
+whole-word accuracy even with PERFECT segmentation. The weak letters
+(L 67.4%, G 67.2%, Q 73.4%, I 77.0%) drag words containing them down
+further.
 That bound is the honest headline of this track, not a failure of the
 segmenter -- the evaluation below separates segmentation errors from
 classification errors so the two are never conflated.

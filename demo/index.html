@@ -77,11 +77,11 @@ Dense 64 &rarr; 10), trained from scratch in pure Python
 JavaScript. Draw a digit with your mouse or finger and it guesses
 live, entirely in your browser. Switch to <b>Letters</b> and the same
 canvas runs a second CNN trained on the full EMNIST Letters dataset
-(124,800 handwritten letters, A–Z) instead — it scores 87.79% raw /
-87.40% canvas on its 20,800-image test set. Switch to <b>Words</b>
+(124,800 handwritten letters, A–Z) instead — it scores 88.45% raw /
+88.11% canvas on its 20,800-image test set. Switch to <b>Words</b>
 and it splits your drawing into letters at the gaps between strokes
 and reads the whole word — experimental: on 200 synthetic test words
-it gets 50.5% fully right, because letter errors multiply.</p>
+it gets 50.0% fully right, because letter errors multiply.</p>
 <p>
   <button id="digit-mode-btn" type="button" aria-pressed="true">Digits (0–9)</button>
   <button id="letter-mode-btn" type="button" aria-pressed="false">Letters (A–Z)</button>
@@ -116,14 +116,14 @@ letters at the empty columns between strokes, each letter is
 normalised the same way and read by the letter CNN, and the letters
 are joined into a word — leave a clear gap between letters, and
 expect about half of words to come out fully right: on 200 synthetic
-test words it reads 50.5% fully correct and 86.1% of letters right,
+test words it reads 50.0% fully correct and 87.4% of letters right,
 and real handwriting (touching, slanted letters) is harder than the
 synthetic test, not easier.</p>
 
 <h2 id="more-demos">More demos</h2>
 <p><a href="#xor">XOR visualizer ↑</a> — click the canvas: a tiny 2 → 4 → 1 network, trained from scratch in plain JavaScript, classifies every point live. Retrain with a new seed and watch a different network solve the same problem.</p>
 
-<p><a href="#digit">Digits, Letters &amp; Words ↑</a> — draw a digit (0–9), a letter (A–Z), or a whole word and a small CNN reads it live. Digits: 96.87% raw / 97.02% canvas on the full 10,000-image MNIST test set, 5/5 on hand-drawn digits in a live browser test. Letters: 87.79% raw / 87.40% canvas on the full 20,800-image EMNIST Letters test set. Words is experimental: 50.5% fully right on 200 synthetic test words, and touching letters break it.</p>
+<p><a href="#digit">Digits, Letters &amp; Words ↑</a> — draw a digit (0–9), a letter (A–Z), or a whole word and a small CNN reads it live. Digits: 96.87% raw / 97.02% canvas on the full 10,000-image MNIST test set, 5/5 on hand-drawn digits in a live browser test. Letters: 88.45% raw / 88.11% canvas on the full 20,800-image EMNIST Letters test set. Words is experimental: 50.0% fully right on 200 synthetic test words, and touching letters break it.</p>
 
 <p><a href="gpt.html">Tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser. Honest status: after 3,250 training steps (val loss 1.91, down from 2.44 at 300 steps) the text has ~69% real words and working punctuation, but still no coherent sentences — the page says so.</p>
 

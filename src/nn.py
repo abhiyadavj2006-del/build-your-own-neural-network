@@ -46,8 +46,8 @@ one task teaches you the others::
     t = load("gpt-long")     # tiny GPT, 3,250 steps, val loss 1.91
     g = load("gan")          # vanilla GAN, fools its discriminator 85%
     g = load("gan-v2")       # GAN v2, collapse fixed, still no digits
-    m = load("letters")      # letter CNN, test 87.79%
-    w = load("words")        # word pipeline, 50.5% -- experimental
+    m = load("letters")      # letter CNN, test 88.45%
+    w = load("words")        # word pipeline, 50.0% -- experimental
 
 Every model has .fit() / .predict(), generators add .generate(), and
 everything has .save() / .load(). Nothing here uses anything beyond
@@ -1319,8 +1319,8 @@ class Words:
         w.predict_detail(strip, width=140)   # -> ("HELLO", letters, segments)
 
     Honest headline, measured on 200 synthetic words built from
-    held-out EMNIST Letters test images: **50.5% fully right**
-    (86.1% of letters right). Letter errors multiply -- a 5-letter
+    held-out EMNIST Letters test images: **50.0% fully right**
+    (87.4% of letters right). Letter errors multiply -- a 5-letter
     word at ~87% per letter is right about half the time even with
     perfect segmentation -- and touching letters break the
     segmentation outright (on the same 30 words, segmentation
@@ -1390,8 +1390,8 @@ class Words:
 
     def summary(self):
         return ("Words pipeline (experimental): column-gap segmentation "
-                "+ letter CNN (EMNIST Letters, test 87.79%) -- word "
-                "accuracy 50.5% on 200 synthetic words, touching "
+                "+ letter CNN (EMNIST Letters, test 88.45%) -- word "
+                "accuracy 50.0% on 200 synthetic words, touching "
                 "letters break segmentation.")
 
 
@@ -1488,8 +1488,8 @@ MODEL_REGISTRY = {
         "what": "Word recognition pipeline (experimental): segment a "
                 "drawn word into letters and read each one with the "
                 "letters CNN -- load('words').predict(strip, width=...)",
-        "measured": "word accuracy 50.5% (101/200 synthetic words), "
-                "86.1% of letters right; touching letters break "
+        "measured": "word accuracy 50.0% (100/200 synthetic words), "
+                "87.4% of letters right; touching letters break "
                 "segmentation outright -- experimental, not reliable",
         "status": "ready",
     },

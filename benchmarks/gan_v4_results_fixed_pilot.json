@@ -1,0 +1,92 @@
+{
+ "model": "DCGAN (Radford et al., 2015)",
+ "dataset": "MNIST",
+ "source_url": "https://storage.googleapis.com/tensorflow/tf-keras-datasets/mnist.npz",
+ "source_file": "data/mnist.npz",
+ "full_dataset": {
+  "train": 60000,
+  "test": 10000,
+  "image_size": "28x28"
+ },
+ "seed": 42,
+ "architecture": {
+  "generator": [
+   "z(100) -> Dense 1568 (LeakyReLU 0.2) -> 32x7x7",
+   "upsample x2 -> 32x14x14",
+   "Conv 32->16 3x3 same (LeakyReLU 0.2)",
+   "upsample x2 -> 16x28x28",
+   "Conv 16->8 3x3 same (LeakyReLU 0.2)",
+   "Conv 8->1 3x3 same -> tanh"
+  ],
+  "discriminator": [
+   "Conv 1->16 3x3 stride 2 same (LeakyReLU 0.2)",
+   "Conv 16->32 3x3 stride 2 same (LeakyReLU 0.2)",
+   "flatten 1568 -> Dense 1 (sigmoid)"
+  ],
+  "loss": "binary cross-entropy",
+  "optimizer": "Adam beta1=0.5 lr_g=0.0002 lr_d=0.0002",
+  "matmul_backend": "c"
+ },
+ "train_subset": 2000,
+ "epochs": 3,
+ "batch_size": 32,
+ "lr_g": 0.0002,
+ "lr_d": 0.0002,
+ "beta1": 0.5,
+ "g_steps": 1,
+ "d_steps": 1,
+ "label_smoothing": 0.1,
+ "latent_dim": 100,
+ "generator_parameters": 164225,
+ "discriminator_parameters": 6369,
+ "total_parameters": 170594,
+ "d_losses_per_epoch": [
+  0.6440633903275131,
+  0.6018326096784102,
+  0.6382232145547708
+ ],
+ "g_losses_per_epoch": [
+  0.6649233976177021,
+  0.7233027300667857,
+  0.8037894831444633
+ ],
+ "final_d_loss": 0.6382232145547708,
+ "final_g_loss": 0.8037894831444633,
+ "discriminator_mean_p_real_on_real": 0.47676723528280995,
+ "discriminator_mean_p_real_on_generated": 0.4235828318240111,
+ "fraction_generated_called_real": 0.04,
+ "fraction_real_called_real": 0.375,
+ "mean_pairwise_cosine_generated": 0.7849495205202268,
+ "mean_pairwise_cosine_real": 0.7204961323161715,
+ "cnn_recognizer": {
+  "predicted_class_histogram": {
+   "0": 0,
+   "1": 2,
+   "2": 10,
+   "3": 2,
+   "4": 50,
+   "5": 2,
+   "6": 9,
+   "7": 1,
+   "8": 111,
+   "9": 13
+  },
+  "mean_top1_confidence": 0.6230433810674971,
+  "mean_probability_vector": [
+   0.008,
+   0.018,
+   0.08,
+   0.024,
+   0.241,
+   0.032,
+   0.061,
+   0.009,
+   0.431,
+   0.097
+  ]
+ },
+ "eval_n": 200,
+ "training_time_seconds": 709.2713985443115,
+ "weights_file": "data/gan_v4_model.json",
+ "samples_file": "examples/gan_v4_samples_fixed_pilot.txt"
+}

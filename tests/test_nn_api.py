@@ -334,7 +334,7 @@ class TestRegistry(unittest.TestCase):
     def test_load_words_reads_a_word_end_to_end(self):
         # One real synthetic word ("AND", seed 7) through the
         # registry-loaded pipeline. Word reading is honestly
-        # unreliable (50.5%), so this pins the pipeline shape --
+        # unreliable (50.0%), so this pins the pipeline shape --
         # 3 segments, 3 capital letters -- not a lucky exact read.
         import random  # noqa: E402
         from wordrec import (LETTERS, compose_word,  # noqa: E402

@@ -4,14 +4,14 @@
   "letter_model": {
     "file": "data/emnist_letter_model.json",
     "params": 20266,
-    "raw_test_accuracy": 0.8779,
-    "canvas_test_accuracy": 0.874,
+    "raw_test_accuracy": 0.8845,
+    "canvas_test_accuracy": 0.8811,
     "test_total": 20800,
     "weak_letters": {
-      "L": 0.594,
-      "G": 0.604,
-      "Q": 0.772,
-      "I": 0.791
+      "L": 0.674,
+      "G": 0.672,
+      "Q": 0.734,
+      "I": 0.77
     }
   },
   "word_list": {
@@ -745,11 +745,11 @@
     "gap_hi": 6,
     "merge_gap": 1,
     "n_words": 200,
-    "word_correct": 101,
-    "word_accuracy": 0.505,
-    "letter_correct": 819,
+    "word_correct": 100,
+    "word_accuracy": 0.5,
+    "letter_correct": 831,
     "letter_total": 951,
-    "letter_accuracy": 0.861198738170347,
+    "letter_accuracy": 0.8738170347003155,
     "letter_accuracy_note": "per-letter accuracy is measured on correctly-segmented words only, so segmentation and classification errors are never conflated",
     "segmentation_errors": 1,
     "segmentation_error_rate": 0.005,
@@ -794,26 +794,26 @@
     "examples": [
       {
         "true": "SPEAK",
-        "predicted": "SPEOK",
+        "predicted": "SPEAK",
         "segments_found": 5,
         "letters": [
           "S:1.00",
-          "P:1.00",
-          "E:0.72",
-          "O:0.58",
-          "K:0.91"
+          "P:0.99",
+          "E:0.96",
+          "A:0.71",
+          "K:0.54"
         ]
       },
       {
         "true": "CAUSE",
-        "predicted": "EAASE",
+        "predicted": "LAASE",
         "segments_found": 5,
         "letters": [
-          "E:0.51",
-          "A:0.86",
-          "A:0.56",
-          "S:0.98",
-          "E:0.88"
+          "L:0.91",
+          "A:0.73",
+          "A:0.51",
+          "S:1.00",
+          "E:0.90"
         ]
       },
       {
@@ -823,21 +823,21 @@
         "letters": [
           "H:0.99",
           "E:1.00",
-          "N:0.99",
-          "C:0.99",
-          "E:0.99"
+          "N:0.98",
+          "C:0.97",
+          "E:1.00"
         ]
       },
       {
         "true": "RIGHT",
-        "predicted": "KIQHT",
+        "predicted": "KIGHT",
         "segments_found": 5,
         "letters": [
-          "K:0.95",
-          "I:0.96",
-          "Q:0.40",
-          "H:1.00",
-          "T:0.83"
+          "K:0.86",
+          "I:0.94",
+          "G:0.46",
+          "H:0.99",
+          "T:0.74"
         ]
       },
       {
@@ -845,10 +845,10 @@
         "predicted": "MEET",
         "segments_found": 4,
         "letters": [
-          "M:1.00",
-          "E:0.99",
+          "M:0.98",
+          "E:1.00",
           "E:0.90",
-          "T:1.00"
+          "T:0.98"
         ]
       },
       {
@@ -856,25 +856,25 @@
         "predicted": "FOUQHT",
         "segments_found": 6,
         "letters": [
-          "F:0.90",
-          "O:0.99",
+          "F:1.00",
+          "O:0.95",
           "U:0.97",
-          "Q:0.86",
-          "H:0.87",
-          "T:0.86"
+          "Q:0.68",
+          "H:0.95",
+          "T:0.96"
         ]
       },
       {
         "true": "STRONG",
-        "predicted": "STAOHQ",
+        "predicted": "STAONG",
         "segments_found": 6,
         "letters": [
-          "S:0.99",
-          "T:1.00",
-          "A:0.68",
-          "O:0.99",
-          "H:0.40",
-          "Q:0.57"
+          "S:0.98",
+          "T:0.98",
+          "A:0.91",
+          "O:0.91",
+          "N:0.44",
+          "G:0.77"
         ]
       },
       {
@@ -884,9 +884,9 @@
         "letters": [
           "T:0.87",
           "O:0.96",
-          "U:0.95",
-          "C:0.98",
-          "H:0.85"
+          "U:0.87",
+          "C:0.87",
+          "H:0.96"
         ]
       },
       {
@@ -894,10 +894,10 @@
         "predicted": "KNOW",
         "segments_found": 4,
         "letters": [
-          "K:0.78",
-          "N:0.98",
-          "O:0.95",
-          "W:0.74"
+          "K:0.71",
+          "N:0.89",
+          "O:0.77",
+          "W:0.98"
         ]
       },
       {
@@ -905,25 +905,25 @@
         "predicted": "COMLWG",
         "segments_found": 6,
         "letters": [
-          "C:0.95",
-          "O:0.71",
-          "M:0.99",
-          "L:0.78",
+          "C:0.85",
+          "O:0.64",
+          "M:0.93",
+          "L:0.80",
           "W:0.60",
-          "G:0.95"
+          "G:1.00"
         ]
       },
       {
         "true": "CONSUL",
-        "predicted": "CONSHI",
+        "predicted": "CONSNI",
         "segments_found": 6,
         "letters": [
-          "C:0.88",
-          "O:1.00",
-          "N:0.95",
+          "C:0.97",
+          "O:0.98",
+          "N:0.78",
           "S:1.00",
-          "H:0.51",
-          "I:0.91"
+          "N:0.48",
+          "I:0.83"
         ]
       },
       {
@@ -931,14 +931,14 @@
         "predicted": "FOOI",
         "segments_found": 4,
         "letters": [
-          "F:0.87",
-          "O:0.98",
-          "O:0.98",
-          "I:0.93"
+          "F:0.77",
+          "O:0.68",
+          "O:0.67",
+          "I:0.83"
         ]
       }
     ],
-    "seconds": 11.0
+    "seconds": 4.6
   },
   "tight_spacing": {
     "tag": "tight",
@@ -946,11 +946,11 @@
     "gap_hi": 1,
     "merge_gap": 1,
     "n_words": 200,
-    "word_correct": 103,
-    "word_accuracy": 0.515,
-    "letter_correct": 819,
+    "word_correct": 100,
+    "word_accuracy": 0.5,
+    "letter_correct": 823,
     "letter_total": 947,
-    "letter_accuracy": 0.8648363252375924,
+    "letter_accuracy": 0.8690601900739177,
     "letter_accuracy_note": "per-letter accuracy is measured on correctly-segmented words only, so segmentation and classification errors are never conflated",
     "segmentation_errors": 2,
     "segmentation_error_rate": 0.01,
@@ -1039,50 +1039,50 @@
     "examples": [
       {
         "true": "SPEAK",
-        "predicted": "SPEZH",
+        "predicted": "SPEAH",
         "segments_found": 5,
         "letters": [
           "S:1.00",
-          "P:0.94",
+          "P:0.80",
           "E:0.99",
-          "Z:0.61",
-          "H:0.50"
+          "A:0.42",
+          "H:0.88"
         ]
       },
       {
         "true": "CAUSE",
-        "predicted": "CAMSE",
+        "predicted": "CQASE",
         "segments_found": 5,
         "letters": [
-          "C:0.72",
-          "A:0.52",
-          "M:0.44",
-          "S:0.99",
-          "E:0.96"
+          "C:0.79",
+          "Q:0.53",
+          "A:0.55",
+          "S:1.00",
+          "E:0.99"
         ]
       },
       {
         "true": "HENCE",
-        "predicted": "HENCE",
+        "predicted": "HENEE",
         "segments_found": 5,
         "letters": [
           "H:0.99",
-          "E:0.92",
-          "N:0.90",
-          "C:0.52",
-          "E:0.65"
+          "E:1.00",
+          "N:0.89",
+          "E:0.56",
+          "E:0.95"
         ]
       },
       {
         "true": "RIGHT",
-        "predicted": "RIHHT",
+        "predicted": "RIAHT",
         "segments_found": 5,
         "letters": [
-          "R:0.57",
-          "I:0.95",
-          "H:0.45",
-          "H:0.97",
-          "T:1.00"
+          "R:0.92",
+          "I:0.87",
+          "A:0.42",
+          "H:0.99",
+          "T:0.99"
         ]
       },
       {
@@ -1092,8 +1092,8 @@
         "letters": [
           "M:1.00",
           "E:0.99",
-          "E:0.99",
-          "T:0.99"
+          "E:1.00",
+          "T:0.94"
         ]
       },
       {
@@ -1101,11 +1101,11 @@
         "predicted": "FOUQHT",
         "segments_found": 6,
         "letters": [
-          "F:0.94",
-          "O:0.99",
-          "U:1.00",
-          "Q:0.70",
-          "H:0.92",
+          "F:1.00",
+          "O:0.69",
+          "U:0.97",
+          "Q:0.61",
+          "H:0.93",
           "T:0.98"
         ]
       },
@@ -1114,11 +1114,11 @@
         "predicted": "SOROMG",
         "segments_found": 6,
         "letters": [
-          "S:0.99",
-          "O:1.00",
-          "R:0.55",
-          "O:0.92",
-          "M:0.98",
+          "S:1.00",
+          "O:0.69",
+          "R:0.47",
+          "O:0.86",
+          "M:0.83",
           "G:0.99"
         ]
       },
@@ -1127,10 +1127,10 @@
         "predicted": "TOUCH",
         "segments_found": 5,
         "letters": [
-          "T:0.94",
-          "O:1.00",
+          "T:0.95",
+          "O:0.99",
           "U:1.00",
-          "C:1.00",
+          "C:0.74",
           "H:1.00"
         ]
       },
@@ -1139,36 +1139,36 @@
         "predicted": "KNOW",
         "segments_found": 4,
         "letters": [
-          "K:0.95",
-          "N:0.91",
-          "O:0.94",
+          "K:0.90",
+          "N:0.96",
+          "O:0.68",
           "W:1.00"
         ]
       },
       {
         "true": "COMING",
-        "predicted": "COMING",
+        "predicted": "EOMING",
         "segments_found": 6,
         "letters": [
-          "C:0.52",
-          "O:0.92",
-          "M:1.00",
-          "I:0.97",
-          "N:0.79",
-          "G:0.88"
+          "E:0.55",
+          "O:0.96",
+          "M:0.98",
+          "I:0.88",
+          "N:0.90",
+          "G:0.85"
         ]
       },
       {
         "true": "CONSUL",
-        "predicted": "CONSUL",
+        "predicted": "CONSUI",
         "segments_found": 6,
         "letters": [
           "C:1.00",
-          "O:0.96",
-          "N:0.98",
-          "S:0.99",
-          "U:0.86",
-          "L:0.80"
+          "O:0.94",
+          "N:0.96",
+          "S:1.00",
+          "U:0.93",
+          "I:0.54"
         ]
       },
       {
@@ -1176,15 +1176,15 @@
         "predicted": "FOOI",
         "segments_found": 4,
         "letters": [
-          "F:0.93",
-          "O:1.00",
-          "O:0.99",
-          "I:0.92"
+          "F:1.00",
+          "O:0.83",
+          "O:0.97",
+          "I:0.81"
         ]
       }
     ],
-    "seconds": 10.2
+    "seconds": 4.7
   },
   "check_vectors_file": "tools/word_check_vectors.json",
-  "total_seconds": 28.1
+  "total_seconds": 12.2
 }
