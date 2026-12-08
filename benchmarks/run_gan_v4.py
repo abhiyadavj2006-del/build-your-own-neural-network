@@ -15,12 +15,26 @@ trajectory is bit-identical to an uninterrupted run (same guarantee
 as run_gan_v2.py -- weights, Adam state AND rng state are all
 restored).
 
+Because one epoch takes ~2h and VM restarts hit every ~12-30 min,
+per-epoch checkpointing alone never completes epoch 1. A MID-EPOCH
+checkpoint (data/gan_v4_checkpoint_mid.json, default every 250
+batches ~= 15 min) additionally saves the in-progress epoch's
+shuffled data order, the batch offset and the partial loss sums, so
+a relaunch resumes INSIDE the epoch and a restart loses at most one
+save interval. The mid file is separate from the per-epoch file on
+purpose: if it is missing, corrupt or from another run config it is
+ignored and the run falls back to the epoch boundary.
+
 OUTPUTS -- v4 files only, never v1/v2/v3 files. The driver refuses
 to write to any protected path (see PROTECTED_PATHS):
     --out-json      benchmarks/gan_v4_results.json
     --out-samples   examples/gan_v4_samples.txt
     --save-weights  data/gan_v4_model.json
     --checkpoint    data/gan_v4_checkpoint.json
+    --mid-checkpoint data/gan_v4_checkpoint_mid.json
+    --mid-checkpoint.bak  previous mid checkpoint (fallback)
+    --mid-checkpoint data/gan_v4_checkpoint_mid.json
+    --mid-interval  50 (batches between mid-epoch saves, ~3 min)
     --log           benchmarks/gan_v4.log  (one line per epoch)
 
 Usage (pilot -- the first real signal check):
@@ -130,6 +144,31 @@ def _weights_restore(gan, saved):
             layer.b = list(saved[net_key][key]["b"])
 
 
+def _gan_from_checkpoint_data(data):
+    """Rebuild a GANv4 from a parsed checkpoint dict (epoch or mid).
+
+    Restores weights, Adam moments (including the step counter),
+    rng state and per-epoch losses, so the restored run continues
+    bit-identically. Raises ValueError on an unknown format.
+    """
+    if data.get("format") not in (CHECKPOINT_FORMAT,
+                                  MID_CHECKPOINT_FORMAT):
+        raise ValueError(f"unknown checkpoint format "
+                         f"{data.get('format')!r}")
+    gan = GANv4(latent_dim=data["latent_dim"], seed=data["seed"],
+                lr=data["lr"], alpha=data["alpha"],
+                lr_g=data["lr_g"], lr_d=data["lr_d"],
+                beta1=data.get("beta1", 0.5))
+    _weights_restore(gan, data["weights"])
+    gan.opt_g.restore(gan.generator.adam_pairs(), data["adam_g"])
+    gan.opt_d.restore(gan.discriminator.adam_pairs(), data["adam_d"])
+    rng_state = data["rng_state"]
+    gan.rng.setstate((rng_state[0], tuple(rng_state[1]), rng_state[2]))
+    gan.d_losses = list(data["d_losses"])
+    gan.g_losses = list(data["g_losses"])
+    return gan
+
+
 def save_checkpoint(path, gan, epochs_done, train_seconds):
     """Write the full resumable state (atomic: tmp file + rename)."""
     rng_state = gan.rng.getstate()
@@ -165,18 +204,171 @@ def load_checkpoint(path):
     if data.get("format") != CHECKPOINT_FORMAT:
         raise ValueError(f"{path}: unknown checkpoint format "
                          f"{data.get('format')!r}")
-    gan = GANv4(latent_dim=data["latent_dim"], seed=data["seed"],
-                lr=data["lr"], alpha=data["alpha"],
-                lr_g=data["lr_g"], lr_d=data["lr_d"],
-                beta1=data.get("beta1", 0.5))
-    _weights_restore(gan, data["weights"])
-    gan.opt_g.restore(gan.generator.adam_pairs(), data["adam_g"])
-    gan.opt_d.restore(gan.discriminator.adam_pairs(), data["adam_d"])
-    rng_state = data["rng_state"]
-    gan.rng.setstate((rng_state[0], tuple(rng_state[1]), rng_state[2]))
-    gan.d_losses = list(data["d_losses"])
-    gan.g_losses = list(data["g_losses"])
+    gan = _gan_from_checkpoint_data(data)
     return gan, data["epochs_done"], data["train_seconds"]
+
+
+# ---------------------------------------------------------------------------
+# Mid-epoch checkpointing: resume inside an epoch, not just between them
+# ---------------------------------------------------------------------------
+# A full epoch takes ~2h (60,000 images) but VM restarts hit every
+# ~12-30 min, so per-epoch checkpointing alone never completes epoch 1:
+# every restart loses the whole partial epoch. A mid-epoch checkpoint
+# saves the same full state PLUS the in-progress epoch's shuffled data
+# order (idx), the batch offset and the partial loss sums, so a resume
+# continues bit-identically mid-epoch and a restart loses at most one
+# save interval (~15 min at the default 250 batches).
+#
+# The mid checkpoint lives in a SEPARATE file from the per-epoch one
+# on purpose: the epoch checkpoint is the known-good, validated resume
+# path, and it must never depend on the newer mid-epoch code. If the
+# mid file is missing, corrupt or from another run config, the driver
+# ignores it and falls back to the epoch boundary (or a fresh start) --
+# exactly the behaviour before mid-epoch checkpointing existed. The
+# previous mid checkpoint is kept as <path>.bak as a second fallback.
+
+MID_CHECKPOINT_FORMAT = "gan-v4-mid-checkpoint-v1"
+
+# Batches between mid-epoch saves. 50 batches x 32 samples x ~118 ms
+# per sample is ~3 min -- tightened from 100 on 2026-12-08 because
+# two runs in a row died before reaching the 100-batch save (checkpoint
+# stuck at 400/1875). A run that survives ~5 min past load now saves.
+MID_CHECKPOINT_INTERVAL_BATCHES = 50
+
+
+def save_mid_checkpoint(path, gan, epoch, batches_done, idx, d_sum, g_sum,
+                        train_seconds, train_n, batch_size,
+                        batches_per_epoch, epochs_done):
+    """Write the full resumable mid-epoch state.
+
+    Atomic (tmp file + rename) and keeps the previous mid checkpoint
+    as <path>.bak: a restart mid-write can never corrupt the file
+    being read back, and a bad new save still leaves the older one.
+    """
+    rng_state = gan.rng.getstate()
+    data = {
+        "format": MID_CHECKPOINT_FORMAT,
+        "latent_dim": gan.latent_dim,
+        "seed": gan.seed,
+        "alpha": gan.alpha,
+        "lr": gan.lr,
+        "lr_g": gan.lr_g,
+        "lr_d": gan.lr_d,
+        "beta1": gan.beta1,
+        "train_n": train_n,
+        "batch_size": batch_size,
+        "batches_per_epoch": batches_per_epoch,
+        "epochs_done": epochs_done,
+        "epoch": epoch,
+        "batches_done": batches_done,
+        "idx": list(idx),
+        "d_sum": d_sum,
+        "g_sum": g_sum,
+        "train_seconds": train_seconds,
+        "d_losses": list(gan.d_losses),
+        "g_losses": list(gan.g_losses),
+        "weights": _weights_dict(gan),
+        "adam_g": gan.opt_g.snapshot(gan.generator.adam_pairs()),
+        "adam_d": gan.opt_d.snapshot(gan.discriminator.adam_pairs()),
+        "rng_state": [rng_state[0], list(rng_state[1]), rng_state[2]],
+    }
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f)
+    if os.path.exists(path):
+        os.replace(path, path + ".bak")
+    os.replace(tmp, path)
+    return path
+
+
+def _check_mid_data(data, gan, train_n, batch_size, batches_per_epoch,
+                    epochs_done):
+    """Validate a parsed mid checkpoint against this run.
+
+    Returns a resume dict, or raises ValueError with the reason it
+    must be ignored. Every field that could silently change the
+    trajectory is checked: run config, completed-epoch count, the
+    epoch being resumed, the batch offset and the data order.
+    """
+    if data.get("format") != MID_CHECKPOINT_FORMAT:
+        raise ValueError(f"unknown format {data.get('format')!r}")
+    for key, want in (("seed", gan.seed),
+                      ("latent_dim", gan.latent_dim),
+                      ("lr", gan.lr), ("alpha", gan.alpha),
+                      ("lr_g", gan.lr_g), ("lr_d", gan.lr_d),
+                      ("beta1", gan.beta1),
+                      ("train_n", train_n),
+                      ("batch_size", batch_size),
+                      ("batches_per_epoch", batches_per_epoch),
+                      ("epochs_done", epochs_done)):
+        if data.get(key) != want:
+            raise ValueError(f"mismatch: {key} is {data.get(key)!r}, "
+                             f"this run wants {want!r}")
+    if data.get("epoch") != epochs_done + 1:
+        raise ValueError(f"epoch is {data.get('epoch')!r}, expected "
+                         f"{epochs_done + 1}")
+    batches_done = data.get("batches_done")
+    if not isinstance(batches_done, int):
+        raise ValueError("batches_done is not an int")
+    if not 0 < batches_done < batches_per_epoch:
+        raise ValueError(f"batches_done {batches_done} out of range "
+                         f"for {batches_per_epoch} batches/epoch")
+    idx = data.get("idx")
+    if not isinstance(idx, list) or len(idx) != train_n:
+        raise ValueError(f"idx length is "
+                         f"{len(idx) if isinstance(idx, list) else '?'}, "
+                         f"expected {train_n}")
+    if len(data.get("d_losses", [])) != epochs_done:
+        raise ValueError("d_losses length does not match epochs_done")
+    if len(data.get("g_losses", [])) != epochs_done:
+        raise ValueError("g_losses length does not match epochs_done")
+    return {
+        "epoch": data["epoch"],
+        "batches_done": batches_done,
+        "idx": list(idx),
+        "d_sum": float(data["d_sum"]),
+        "g_sum": float(data["g_sum"]),
+        "batches": batches_done,
+    }
+
+
+def load_mid_checkpoint(path, gan, train_n, batch_size,
+                        batches_per_epoch, epochs_done):
+    """Load + validate a mid checkpoint file.
+
+    Returns (gan, train_seconds, mid_state) with a freshly restored
+    GAN, or raises ValueError / OSError / json.JSONDecodeError if the
+    file is missing, corrupt or not for this run.
+    """
+    with open(path) as f:
+        data = json.load(f)
+    mid_state = _check_mid_data(data, gan, train_n, batch_size,
+                                batches_per_epoch, epochs_done)
+    restored = _gan_from_checkpoint_data(data)
+    return restored, data["train_seconds"], mid_state
+
+
+def try_load_mid_checkpoint(path, gan, train_n, batch_size,
+                            batches_per_epoch, epochs_done):
+    """Best-effort mid resume: try <path>, then <path>.bak.
+
+    Returns (gan, train_seconds, mid_state) or None. Never raises:
+    an unusable mid file is reported and ignored, and the caller
+    falls back to the epoch boundary (or a fresh start).
+    """
+    for candidate in (path, path + ".bak"):
+        if not os.path.exists(candidate):
+            continue
+        try:
+            loaded = load_mid_checkpoint(candidate, gan, train_n,
+                                         batch_size, batches_per_epoch,
+                                         epochs_done)
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            print(f"  mid checkpoint {candidate} ignored: {exc}")
+            continue
+        print(f"  mid checkpoint {candidate} accepted")
+        return loaded
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -209,10 +401,13 @@ def run(train_n=2000, epochs=3, batch_size=32, lr=2e-4, seed=42,
         g_steps=1, d_steps=1, label_smoothing=0.1,
         lr_g=None, lr_d=None, beta1=0.5,
         out_json=None, out_samples=None, save_weights=None,
-        checkpoint=None, log_path=None, cnn_eval=False):
+        checkpoint=None, log_path=None, cnn_eval=False,
+        mid_checkpoint=None,
+        mid_interval=MID_CHECKPOINT_INTERVAL_BATCHES):
     for path, what in ((out_json, "results"), (out_samples, "samples"),
                        (save_weights, "weights"),
-                       (checkpoint, "checkpoint")):
+                       (checkpoint, "checkpoint"),
+                       (mid_checkpoint, "mid checkpoint")):
         if path:
             _guard(path, what)
     print(f"DCGAN v4 (Radford et al., 2015)  matmul backend: "
@@ -244,6 +439,24 @@ def run(train_n=2000, epochs=3, batch_size=32, lr=2e-4, seed=42,
                     lr_g=lr_g, lr_d=lr_d, beta1=beta1)
     print(gan.summary())
 
+    # -- mid-epoch resume: prefer the mid file when it is a valid resume
+    #    point for this exact run (same config, next epoch, batch offset
+    #    inside it). Otherwise fall back to the epoch boundary above --
+    #    a missing/corrupt/stale mid file costs at most the partial
+    #    epoch, never the run.
+    batches_per_epoch = -(-train_n // batch_size)
+    mid_state = None
+    if mid_checkpoint:
+        loaded = try_load_mid_checkpoint(
+            mid_checkpoint, gan, train_n, batch_size,
+            batches_per_epoch, epochs_done)
+        if loaded is not None:
+            gan, train_seconds, mid_state = loaded
+            print(f"  RESUMED MID-EPOCH from {mid_checkpoint}: "
+                  f"epoch {mid_state['epoch']}, "
+                  f"{mid_state['batches_done']}/{batches_per_epoch} "
+                  f"batches done")
+
     # -- training (one epoch at a time, checkpoint after each) ---------------
     log_f = open(log_path, "a") if log_path else None
 
@@ -251,17 +464,44 @@ def run(train_n=2000, epochs=3, batch_size=32, lr=2e-4, seed=42,
         nonlocal train_seconds
         if checkpoint:
             save_checkpoint(checkpoint, g, epoch, train_seconds)
+        # The epoch is complete: the mid file describing it is stale.
+        # (If the run dies between the epoch save and this delete, the
+        # stale mid file is rejected on the next launch because its
+        # epochs_done no longer matches -- see _check_mid_data.)
+        if mid_checkpoint:
+            for stale in (mid_checkpoint, mid_checkpoint + ".bak"):
+                try:
+                    os.remove(stale)
+                except OSError:
+                    pass
         if log_f:
             log_f.write(f"epoch {epoch} D {g.d_losses[-1]:.4f} "
                         f"G {g.g_losses[-1]:.4f}\n")
             log_f.flush()
+
+    def after_batch(epoch, batches_done_in_epoch, g, state):
+        # Mid-epoch save every mid_interval batches. The last batch of
+        # an epoch is skipped: after_epoch saves the epoch checkpoint
+        # right after it, which supersedes any mid state.
+        # NOTE: train_seconds here is the value at launch, same
+        # staleness as the epoch checkpoints (cosmetic only -- it is
+        # printed and stored, never used for training math).
+        if (mid_checkpoint and mid_interval
+                and batches_done_in_epoch % mid_interval == 0
+                and batches_done_in_epoch < batches_per_epoch):
+            save_mid_checkpoint(
+                mid_checkpoint, g, epoch, batches_done_in_epoch,
+                state["idx"], state["d_sum"], state["g_sum"],
+                train_seconds, train_n, batch_size,
+                batches_per_epoch, epochs_done)
 
     t0 = time.time()
     if epochs_done < epochs:
         gan.train(X, epochs=epochs - epochs_done, batch_size=batch_size,
                   g_steps=g_steps, d_steps=d_steps,
                   label_smoothing=label_smoothing,
-                  lr_g=lr_g, lr_d=lr_d, callback=after_epoch)
+                  lr_g=lr_g, lr_d=lr_d, callback=after_epoch,
+                  mid_state=mid_state, batch_callback=after_batch)
     train_seconds += time.time() - t0
     if log_f:
         log_f.close()
@@ -399,6 +639,11 @@ def main():
                     default=os.path.join(DATA_DIR, "gan_v4_model.json"))
     ap.add_argument("--checkpoint",
                     default=os.path.join(DATA_DIR, "gan_v4_checkpoint.json"))
+    ap.add_argument("--mid-checkpoint",
+                    default=os.path.join(DATA_DIR,
+                                         "gan_v4_checkpoint_mid.json"))
+    ap.add_argument("--mid-interval", type=int,
+                    default=MID_CHECKPOINT_INTERVAL_BATCHES)
     ap.add_argument("--log",
                     default=os.path.join(BENCH_DIR, "gan_v4.log"))
     ap.add_argument("--eval-n", type=int, default=200)
@@ -417,7 +662,9 @@ def main():
         lr_g=args.lr_g, lr_d=args.lr_d, beta1=args.beta1,
         out_json=args.out_json, out_samples=args.out_samples,
         save_weights=args.save_weights, checkpoint=args.checkpoint,
-        log_path=args.log, eval_n=args.eval_n, cnn_eval=args.cnn_eval)
+        log_path=args.log, eval_n=args.eval_n, cnn_eval=args.cnn_eval,
+        mid_checkpoint=args.mid_checkpoint,
+        mid_interval=args.mid_interval)
 
 
 if __name__ == "__main__":

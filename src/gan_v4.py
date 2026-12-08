@@ -641,11 +641,26 @@ class GANv4:
     # -- full training -------------------------------------------------------
     def train(self, X, epochs=3, batch_size=32, verbose=True,
               g_steps=1, d_steps=1, label_smoothing=0.0,
-              lr_g=None, lr_d=None, callback=None):
+              lr_g=None, lr_d=None, callback=None,
+              mid_state=None, batch_callback=None):
         """Train on X: flat uint8 images (0-255), scaled per batch.
 
         ``callback(epoch, gan)`` runs after every epoch (drivers use it
-        for checkpointing). Returns (d_losses, g_losses).
+        for checkpointing). ``batch_callback(epoch, batches_done, gan,
+        state)`` runs after every batch, where ``state`` carries the
+        in-progress epoch's ``idx`` (shuffled order), ``d_sum``,
+        ``g_sum`` and ``batches`` -- drivers use it for mid-epoch
+        checkpointing.
+
+        ``mid_state`` resumes an epoch mid-way (see
+        benchmarks/run_gan_v4.py): it must carry the epoch number,
+        ``batches_done``, the epoch's shuffled ``idx`` and the partial
+        loss sums. The resumed trajectory is bit-identical to an
+        uninterrupted run: weights, Adam moments and the rng state are
+        restored by the caller, the data order comes from ``idx``
+        (never re-shuffled), and the partial sums continue
+        accumulating, so the epoch-end averages match exactly.
+        Returns (d_losses, g_losses).
         """
         n = len(X)
         if n == 0:
@@ -658,13 +673,43 @@ class GANv4:
         self.opt_d.lr = eff_lr_d
         real_target = 1.0 - label_smoothing
         start_epoch = len(self.d_losses)
+        if mid_state is not None:
+            # Defensive: a mid-epoch resume only makes sense for the
+            # next epoch after the completed ones.
+            if mid_state.get("epoch") != start_epoch + 1:
+                raise ValueError(
+                    "train: mid_state epoch "
+                    f"{mid_state.get('epoch')} does not follow "
+                    f"completed epochs {start_epoch}")
+            if len(mid_state.get("idx", [])) != n:
+                raise ValueError(
+                    "train: mid_state idx length "
+                    f"{len(mid_state.get('idx', []))} != dataset size {n}")
+            batches_per_epoch = -(-n // batch_size)
+            if not 0 <= mid_state.get("batches_done", -1) < batches_per_epoch:
+                raise ValueError(
+                    "train: mid_state batches_done "
+                    f"{mid_state.get('batches_done')} out of range for "
+                    f"{batches_per_epoch} batches/epoch")
         for epoch in range(start_epoch + 1, start_epoch + epochs + 1):
-            idx = list(range(n))
-            self.rng.shuffle(idx)
-            d_sum = 0.0
-            g_sum = 0.0
-            batches = 0
-            for start in range(0, n, batch_size):
+            if (mid_state is not None and epoch == mid_state["epoch"]):
+                # Resume mid-epoch: same shuffled order, same partial
+                # sums -- never re-shuffle, never reset the sums.
+                idx = list(mid_state["idx"])
+                d_sum = float(mid_state["d_sum"])
+                g_sum = float(mid_state["g_sum"])
+                batches = int(mid_state["batches"])
+                start_batch = int(mid_state["batches_done"])
+            else:
+                idx = list(range(n))
+                self.rng.shuffle(idx)
+                d_sum = 0.0
+                g_sum = 0.0
+                batches = 0
+                start_batch = 0
+            for batch_no, start in enumerate(range(0, n, batch_size)):
+                if batch_no < start_batch:
+                    continue
                 batch_idx = idx[start:start + batch_size]
                 bsz = len(batch_idx)
                 real = [2.0 * (X[i][j] / 255.0) - 1.0
@@ -681,6 +726,10 @@ class GANv4:
                 d_sum += d_loss_sum / d_steps
                 g_sum += g_loss_sum / g_steps
                 batches += 1
+                if batch_callback is not None:
+                    batch_callback(epoch, batches, self,
+                                   {"d_sum": d_sum, "g_sum": g_sum,
+                                    "batches": batches, "idx": idx})
             d_epoch = d_sum / batches
             g_epoch = g_sum / batches
             self.d_losses.append(d_epoch)
