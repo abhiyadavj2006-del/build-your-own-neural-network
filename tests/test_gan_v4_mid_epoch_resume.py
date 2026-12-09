@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "benchmarks"))
 
 from gan_v4 import GANv4  # noqa: E402
+import run_gan_v4  # noqa: E402
 from run_gan_v4 import (  # noqa: E402
     load_mid_checkpoint,
     save_mid_checkpoint,
@@ -108,6 +109,49 @@ class TestMidEpochResume(unittest.TestCase):
         # Adam step counters match too.
         self.assertEqual(gan2.opt_g.t, ref.opt_g.t)
         self.assertEqual(gan2.opt_d.t, ref.opt_d.t)
+
+    def test_mid_checkpoint_epochs_done_follows_completed_epochs(self):
+        """Regression: a mid checkpoint saved during epoch 2 must
+        record epochs_done=1, not the launch-time 0.
+
+        On 2026-12-08 the live run resumed epoch 1 from its mid file,
+        completed it, then died mid-epoch-2: its epoch-2 mid saves
+        still carried epochs_done=0, so the next launch rejected them
+        ("mismatch: epochs_done is 0, this run wants 1") and epoch 2
+        restarted from batch 0. run()'s batch callback now derives
+        the count from the epoch being trained (epoch - 1).
+        """
+        real_save = run_gan_v4.save_mid_checkpoint
+        calls = []
+
+        def _spy(*args, **kwargs):
+            # save_mid_checkpoint(path, gan, epoch, batches_done,
+            # idx, d_sum, g_sum, train_seconds, train_n, batch_size,
+            # batches_per_epoch, epochs_done)
+            calls.append((args[2], args[11]))
+            real_save(*args, **kwargs)
+            if args[2] == 2:
+                raise _Interrupt()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ckpt = os.path.join(tmp, "ckpt.json")
+            mid = os.path.join(tmp, "mid.json")
+            run_gan_v4.save_mid_checkpoint = _spy
+            try:
+                with self.assertRaises(_Interrupt):
+                    run_gan_v4.run(train_n=128, epochs=2, batch_size=32,
+                                   checkpoint=ckpt, mid_checkpoint=mid,
+                                   mid_interval=1, cnn_eval=False)
+            finally:
+                run_gan_v4.save_mid_checkpoint = real_save
+            # The epoch-2 save must record 1 completed epoch...
+            self.assertIn((2, 1), calls)
+            # ...and the next launch (epochs_done=1) must accept it.
+            fresh = GANv4(seed=42)
+            _, _, mid_state = load_mid_checkpoint(
+                mid, fresh, 128, 32, 4, 1)
+            self.assertEqual(mid_state["epoch"], 2)
+            self.assertEqual(mid_state["batches_done"], 1)
 
     def test_mid_checkpoint_rejected_on_mismatch(self):
         X = _tiny_data()

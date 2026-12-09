@@ -484,18 +484,29 @@ def save_checkpoint(path, net, opt, epochs_done, train_seconds,
 
 
 def load_checkpoint(path, config):
-    """Rebuild net + optimiser + progress from a checkpoint file."""
+    """Rebuild net + optimiser + progress from a checkpoint file.
+
+    All hyper-parameters must match the checkpoint exactly, except
+    ``epochs``: the planned total may be *extended* (e.g. resume a
+    5-epoch checkpoint with ``--epochs 10`` to train epochs 6-10), but
+    never shrunk below the total the checkpoint was saved with.
+    """
     with open(path) as f:
         data = json.load(f)
     if data.get("format") != CHECKPOINT_FORMAT:
         raise ValueError(f"{path}: unknown checkpoint format "
                          f"{data.get('format')!r}")
     for key in ("conv_filters", "hidden", "n_classes", "seed", "lr",
-                "batch_size", "train_n", "epochs"):
+                "batch_size", "train_n"):
         if data[key] != config[key]:
             raise ValueError(
                 f"{path}: checkpoint config mismatch on {key}: "
                 f"{data[key]} != {config[key]}")
+    if config["epochs"] < data["epochs"]:
+        raise ValueError(
+            f"{path}: checkpoint config mismatch on epochs: "
+            f"{data['epochs']} != {config['epochs']} (planned total "
+            f"may only be extended, never shrunk)")
     net = LetterCNN(conv_filters=data["conv_filters"],
                     hidden=data["hidden"], n_classes=data["n_classes"],
                     seed=data["seed"])

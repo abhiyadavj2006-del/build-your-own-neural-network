@@ -489,11 +489,19 @@ def run(train_n=2000, epochs=3, batch_size=32, lr=2e-4, seed=42,
         if (mid_checkpoint and mid_interval
                 and batches_done_in_epoch % mid_interval == 0
                 and batches_done_in_epoch < batches_per_epoch):
+            # epochs_done here must be epoch - 1, NOT the launch-time
+            # epochs_done: that value goes stale the moment an epoch
+            # completes inside this process, so a mid checkpoint saved
+            # during a later epoch used to record the launch-time
+            # count -- the next launch then rejected it ("mismatch:
+            # epochs_done is ...") and the partial epoch was lost.
+            # The mid file for epoch N always describes N-1 completed
+            # epochs, by construction.
             save_mid_checkpoint(
                 mid_checkpoint, g, epoch, batches_done_in_epoch,
                 state["idx"], state["d_sum"], state["g_sum"],
                 train_seconds, train_n, batch_size,
-                batches_per_epoch, epochs_done)
+                batches_per_epoch, epoch - 1)
 
     t0 = time.time()
     if epochs_done < epochs:

@@ -27,8 +27,8 @@
     "clip": 1.0,
     "seed": 42,
     "val_batches": 8,
-    "steps_total": 4750,
-    "steps_additional": 1500
+    "steps_total": 5250,
+    "steps_additional": 2000
   },
   "seed": 42,
   "parameters": 107453,
@@ -156,6 +156,46 @@
     {
       "step": 4750,
       "val_loss": 1.7621405316273848
+    },
+    {
+      "step": 4800,
+      "val_loss": 1.7288496454282274
+    },
+    {
+      "step": 4850,
+      "val_loss": 1.7289646595252723
+    },
+    {
+      "step": 4900,
+      "val_loss": 1.7246021574791845
+    },
+    {
+      "step": 4950,
+      "val_loss": 1.7281942888566155
+    },
+    {
+      "step": 5000,
+      "val_loss": 1.7304429555526217
+    },
+    {
+      "step": 5050,
+      "val_loss": 1.734890874125746
+    },
+    {
+      "step": 5100,
+      "val_loss": 1.7243540845266667
+    },
+    {
+      "step": 5150,
+      "val_loss": 1.7282566835848412
+    },
+    {
+      "step": 5200,
+      "val_loss": 1.725361019196258
+    },
+    {
+      "step": 5250,
+      "val_loss": 1.7238084851179665
     }
   ],
   "train_curve": [
@@ -308,36 +348,86 @@
       "step": 4750,
       "train_loss": 1.5187547356990145,
       "lr": 0.0006733093823256913
+    },
+    {
+      "step": 4800,
+      "train_loss": 1.4599804080745826,
+      "lr": 0.0005691994892694374
+    },
+    {
+      "step": 4850,
+      "train_loss": 1.5692530017921302,
+      "lr": 0.0004742192237779751
+    },
+    {
+      "step": 4900,
+      "train_loss": 1.4242611595362444,
+      "lr": 0.0003889541707722035
+    },
+    {
+      "step": 4950,
+      "train_loss": 1.5397547598687704,
+      "lr": 0.0003139300176574099
+    },
+    {
+      "step": 5000,
+      "train_loss": 1.3903683257525026,
+      "lr": 0.00024960931328560956
+    },
+    {
+      "step": 5050,
+      "train_loss": 1.630966899852325,
+      "lr": 0.00019638861618805948
+    },
+    {
+      "step": 5100,
+      "train_loss": 1.2613424325518803,
+      "lr": 0.00015459604966004304
+    },
+    {
+      "step": 5150,
+      "train_loss": 1.355692440385548,
+      "lr": 0.0001244892787716444
+    },
+    {
+      "step": 5200,
+      "train_loss": 1.5400477037729992,
+      "lr": 0.00010625392177690813
+    },
+    {
+      "step": 5250,
+      "train_loss": 1.4075902209717048,
+      "lr": 0.00010000240571557814
     }
   ],
   "val_loss_start": 1.9131017810046826,
-  "val_loss_final": 1.7621405316273848,
-  "val_loss_best": 1.7549859406707238,
+  "val_loss_final": 1.7238084851179665,
+  "val_loss_best": 1.7238084851179665,
   "val_batches": 8,
-  "train_wall_seconds": 12673.8,
-  "stop_reason": "plateau: no >=0.02 val improvement for 500 steps (best 1.7705 at step 4250)",
+  "train_wall_seconds": 20302.3,
+  "stop_reason": "cap reached: 2000 additional steps",
   "samples": [
     {
       "prompt": "First Citizen:\n",
-      "text": "First Citizen:\nYour pray at rece Romand, or so friem,\nAnd seletnore him were have littly and\nTo",
+      "text": "First Citizen:\nYour pray at of he hold new.\n\nMENENIUS:\nNo of his changely the greates to be bei",
       "temperature": 0.8,
       "top_k": 40
     },
     {
       "prompt": "ROMEO:\n",
-      "text": "ROMEO:\nYour pray as the canues, and the when I had be with a seervice it them,\nWhat ang",
+      "text": "ROMEO:\nYour pray at of he hold new.\n\nMENENIUS:\nNo of his changely the greates to be bei",
       "temperature": 0.8,
       "top_k": 40
     },
     {
       "prompt": "To be, or not to be",
-      "text": "To be, or not to besolved,\nThat so cainues of most friem:\nCome, now, and they tell the state\nBealin",
+      "text": "To be, or not to bese voices and the Volsces of the wead,\nAnd she with a sees the grave upon a leav",
       "temperature": 0.8,
       "top_k": 40
     },
     {
       "prompt": "HAMLET:\n",
-      "text": "HAMLET:\nYour pray at sse bany of big the welcome man now, and they\nsenators, which did t",
+      "text": "HAMLET:\nYour pray as the cans of all the wee made and ctoo in they\nsenators, which did t",
       "temperature": 0.8,
       "top_k": 40
     }

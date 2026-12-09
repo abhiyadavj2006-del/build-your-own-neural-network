@@ -13,7 +13,7 @@ stack — convolutions, recurrence, attention, adaptive optimizers,
 a micrograd-style autograd engine, a working GPT, a GAN, real
 benchmarks on four datasets, and an optional hand-written C
 accelerator — all in plain Python lists, all gradient-checked,
-all measured. **443/443 tests pass.**
+all measured. **445/445 tests pass.**
 
 ## Quickstart — a neural network in 3 lines
 
@@ -46,7 +46,7 @@ m = load("letters")      # letter CNN (A-Z), test 88.45%
 w = load("words")        # word pipeline, 50.0% -- experimental
 t = load("gpt")          # tiny GPT, 300 steps, val loss 2.44
 t = load("gpt-long")     # tiny GPT, 3,250 steps, val loss 1.91
-t = load("gpt-lrdecay")  # tiny GPT, 4,750 steps, val loss 1.76 (LR decay, best text yet)
+t = load("gpt-lrdecay")  # tiny GPT, 5,250 steps, val loss 1.72 (LR decay, best text yet)
 g = load("gan")          # vanilla GAN, fools its discriminator 85%
 g = load("gan-v2")       # GAN v2, collapse fixed, still no digits
 ```
@@ -77,7 +77,7 @@ Every task is the same 3–5 lines (`src/nn.py`): build a model,
 | XOR | The classic non-linear problem — 2 → 4 → 1, 4/4 | [xor_example.py](examples/xor_example.py) | [XOR visualizer](demo/#xor) |
 | Iris | Classify flowers from measurements — test 100% | [iris_example.py](examples/iris_example.py) | *No browser demo* |
 | Regression | Predict a number instead of a class (R² = 1.00 on y = 2x + 1) | [regression_example.py](examples/regression_example.py) | *No browser demo* |
-| Text (GPT) | A tiny transformer that continues your writing — 4,750 steps, val loss 1.76, ~79% real words, still no coherent sentences | [gpt_example.py](examples/gpt_example.py) | [GPT demo](demo/gpt.html) |
+| Text (GPT) | A tiny transformer that continues your writing — 5,250 steps, val loss 1.72, ~80% real words, still no coherent sentences | [gpt_example.py](examples/gpt_example.py) | [GPT demo](demo/gpt.html) |
 | Images (GAN) | A generator that draws 28×28 images — fools its discriminator 85%, but draws bright noise, not digits (mode collapse) | [gan_example.py](examples/gan_example.py) | [GAN demo](demo/gan.html) |
 
 Pre-trained models, zero training: `from nn import load` then
@@ -184,7 +184,11 @@ by 2–4 px, and whole-word accuracy falls 11/30 → 2/30). The demo's
 **Words** mode is labelled experimental on the page itself. Two more
 epochs (5 total, Dec 2026) lifted letters to 88.45%/88.11% (L 67.4%,
 G 67.2%) but word accuracy did not move (50.0% — Q and I slipped to
-73.4%/77.0%, so the gain did not translate). Fixing
+73.4%/77.0%, so the gain did not translate). A further 5-epoch
+continuation to 10 total (Dec 2026) did not improve it either —
+raw 87.70% (18,242/20,800), canvas 88.24% (18,353/20,800) — so the
+shipped 5-epoch model stays; more epochs are not a free win (canvas
+per-letter I fell to 44.5% in the continuation). Fixing
 the weak letters (L, G, Q, I) would lift every word at once; a
 sequence model that reads the whole word strip without hard cuts
 is the real fix for touching letters, and that is a new training
@@ -217,17 +221,17 @@ measured results, independently re-verified from the saved weights
 
 | Model | Architecture | Result (measured) |
 |---|---|---|
-| **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`, `benchmarks/run_gpt_300.py`, `benchmarks/run_gpt_long.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 3250 steps (~5 h 33 m training, continued from the 300-step weights) | Train loss **4.5294 → 1.6341**, val loss **4.6256 → 1.9131** (best 1.8903) on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are clearly better than the 300-step run — ~69% real words (44/64 generated words appear in Tiny Shakespeare; ~73% counting real English words outside this excerpt), speaker labels and working punctuation — but still not coherent sentences: about 1 word in 4 is invented and no sentence is followable end-to-end. Honest, not hidden. A 3-layer (157k-param) model was tried at 150 steps and was *worse* (val 3.19 vs 2.85), so the architecture was not scaled up. A 500-step cosine-decay size comparison (Dec 2026, `benchmarks/gpt_size_compare.py --cosine`) confirmed it: small (107k) val **2.385** vs big (157k) val **3.183** — the big model plateaus at ~3.18 from step 100 and its samples repeat the same fragment for every prompt. At this budget, scale steps/data, not size. Continued with cosine LR decay (0.004 → 0.0001, 1,500 more steps, total 4,750, plateau-stopped) from the 3,250-step checkpoint: val loss **1.9131 → best 1.7550, final 1.7621**, ~79% real words (52/66) — better, still no coherent sentence (see the quoted samples below). The browser demo now loads this model first, falling back to the 3,250-step weights, then the 300-step weights. |
+| **Tiny GPT** (`src/gpt.py`, `benchmarks/run_gpt.py`, `benchmarks/run_gpt_300.py`, `benchmarks/run_gpt_long.py`) | Char-level Transformer, 2 layers, n_embd 64, 4 heads, block 64, vocab 61, **107,453 params**, Adam lr 0.004, 3250 steps (~5 h 33 m training, continued from the 300-step weights) | Train loss **4.5294 → 1.6341**, val loss **4.6256 → 1.9131** (best 1.8903) on a 160 KB Tiny Shakespeare excerpt (public domain). Samples are clearly better than the 300-step run — ~69% real words (44/64 generated words appear in Tiny Shakespeare; ~73% counting real English words outside this excerpt), speaker labels and working punctuation — but still not coherent sentences: about 1 word in 4 is invented and no sentence is followable end-to-end. Honest, not hidden. A 3-layer (157k-param) model was tried at 150 steps and was *worse* (val 3.19 vs 2.85), so the architecture was not scaled up. A 500-step cosine-decay size comparison (Dec 2026, `benchmarks/gpt_size_compare.py --cosine`) confirmed it: small (107k) val **2.385** vs big (157k) val **3.183** — the big model plateaus at ~3.18 from step 100 and its samples repeat the same fragment for every prompt. At this budget, scale steps/data, not size. Continued with cosine LR decay (0.004 → 0.0001, 1,500 more steps, total 4,750, plateau-stopped) from the 3,250-step checkpoint: val loss **1.9131 → best 1.7550, final 1.7621**, ~79% real words (52/66). Resumed again (Dec 2026) for 2,000 more steps to **5,250 total**, cap reached: val loss **1.9131 → best/final 1.7238**, ~80% real words (63/79) — better, still no coherent sentence (see the quoted samples below). The browser demo now loads this model first, falling back to the 3,250-step weights, then the 300-step weights. |
 | **Vanilla GAN** (`src/gan.py`, `benchmarks/run_gan_resumable.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → 1, **428,561 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, 12 epochs on 2,000 MNIST images (~2 h 40 m training) | D loss **1.5644 → 0.7329**, G loss **0.1059 → 0.6973**, D(real) **0.816**, D(fake) **0.685** — **85% of generated images fool the discriminator** (was 44% after the old 10-epoch run on 300 images). Equilibrium reached, but the samples are mode-collapsed bright-noise textures with no recognisable digit — fooling the discriminator is not the same as learning digits. A 3-config search (baseline / A / B) picked these balance knobs; the next lever is architectural / diversity, not more epochs. Re-verified from the saved weights (`tools/verify_gan.py`: D(real) exact, fool 86% on a fresh noise draw). Sample images are saved as ASCII art in `examples/gan_samples_final.txt`. The generator also runs in the browser: `demo/gan.html` fetches the real trained weights from [Hugging Face](https://huggingface.co/Abhi-yadav1/gan-mnist) and generates live, with the mode-collapse caveat stated on the page. |
 | **GAN v2** (`src/gan_v2.py`, `benchmarks/run_gan_v2.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → [minibatch features] → 1, **438,809 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, minibatch discrimination (8 kernels × dim 5), 6 epochs on the FULL 60,000 MNIST images (~3.4 h training, 33.9 ms/sample) | D loss **0.44**, G loss **1.73**, D(real) **0.982**, D(fake) **0.977** — **100% of generated images fool the discriminator** (but see the caveat: single-sample D-scoring makes the minibatch features degenerate, so this overstates fooling). Mean pairwise cosine similarity **0.654** (real digits 0.720; a first draw gave 0.694). CNN digit recognizer on 200 generated images: **largest class 8 at 74/200 (37%), mean confidence 0.655** — spread across all 10 classes but no recognizable digits. Verdict: **negative — no real digits; the run was stopped at epoch 6 of 12 because the discriminator was dominating (D loss 1.03 → 0.44 while G loss 0.82 → 1.73) and the samples are blobby noise**. Minibatch discrimination fixed the identical-output collapse (cosine 0.953 → 0.654) but did not produce digits. Batched + C-accelerated (33.9 ms/sample vs ~500 ms/sample for v1). Re-verified from the saved weights (`tools/verify_gan_v2.py`: D(real) exact). Sample images are saved as ASCII art in `examples/gan_v2_samples.txt`. The generator is unchanged from v1, so `demo/gan.js` still ports it; the discriminator's minibatch features mean the old demo cannot D-score v2 weights (see `docs/gan_v2_notes.md`). Load it in Python with `from nn import load; load("gan-v2")` — the registry never claims it draws real digits. |
 | **GAN v3** (`src/gan_v3.py`, `benchmarks/run_gan_v3.py`) | Conditional GAN (class label fed to generator + discriminator), same MLP sizes, 12 small experiments (5,000 images each, E1–E12: plain cGAN, + minibatch discrimination, AC-GAN with classifier head, deeper/wider generator 110→512→512→784) | Best CNN conditional accuracy **12.0% (chance = 10%)** — the discriminator never learned to use its label input (D(real, true label) = D(real, wrong label) = 0.989), the AC-GAN classifier head learned shapes (89–90% on real images) but the generator only learned to fool that weak head adversarially (proxy improved, independent CNN accuracy flat at 7–12%). **Verdict: negative — no full run, no real digits.** Samples are scattered bright dots, no strokes. Next lever (not tried): a convolutional generator, or a frozen pretrained recognizer as critic. See `benchmarks/gan_v3_experiments/README.md` (weights/checkpoints excluded from the repo — ~544 MB). |
-| **GAN v4 (DCGAN)** (`src/gan_v4.py`, `benchmarks/run_gan_v4.py`) | Convolutional generator (z(100) → Dense 1568 → 32×7×7 → upsample → Conv 32→16 → upsample → Conv 16→8 → Conv 8→1, tanh) + strided-conv discriminator (Conv 1→16 s2 → Conv 16→32 s2 → Dense 1), **170,594 params**, Adam beta1=0.5, lr 2e-4, label smoothing 0.1, im2col conv on the C matmul kernel (118 ms/sample) | Pilot (2,000 images, 3 epochs, 12 min): D loss **0.66**, G loss **0.70** — balanced throughout, the first GAN in this repo with NO discriminator dominance (v1 ended D 0.47/G 1.0; v2 D 0.44/G 1.73). D(real) **0.544**, D(fake) **0.491** — the discriminator barely separates real from fake. Mean pairwise cosine **0.622** (real 0.720). CNN digit recognizer on 200 fakes: **largest class 8 at 105/200 (53%), mean confidence 0.652** — blobs still read as 8. **Verdict so far: not digits yet, but real signal** — the samples are localized structured ink blobs, not the uniform static noise of v1. Full run (60,000 images, 10 epochs) **STOPPED at epoch 7 (Dec 2026)**: the mid-run evals showed the checkpoint discriminator was broken — epoch 4 it called 70% of reals real, epoch 7 it rejected 98% of real images — while the recorded losses stayed ~0.55/1.35. **Root cause: a stale `_WT` cache** — `BatchedDense` caches W transposed on first forward, `BatchedAdam.step` updates W in place, and the v4 training path never called `mark_dirty()` (v2/v3 do), so both dense layers' forwards were frozen at their initial weights for the whole run; only the conv layers learned, hence strokes, not digits. The grad checks never caught it (no Adam step between forward and backward). **Fixed in `src/gan_v4.py`** (`mark_dirty()` on both networks + calls after each Adam step) with a regression test (`tests/test_gan_v4_stale_cache.py`, negative control verified: 2/3 fail with the calls removed, 3/3 pass with them). A fixed pilot (2,000 images, 3 epochs) validates the fix: the eval-implied D loss **0.637** matches the recorded **0.638** exactly — the losses are honest now. A **fresh full run** follows the fix (the 7-epoch weights are contaminated, not resumed). Mid-epoch checkpointing (Dec 2026, `data/gan_v4_checkpoint_mid.json`, every 50 batches ≈ 3 min — tightened from 250 on 8 Dec because VM restarts kept killing runs before the first save) resumes inside an epoch after a VM restart — bit-identical (resume-parity test `tests/test_gan_v4_mid_epoch_resume.py`; a driver-level kill/relaunch smoke test matches the uninterrupted run's losses exactly). See `benchmarks/gan_v4_runlog.md`. Samples: `examples/gan_v4_samples.txt`. Two real bugs were caught by gradient checks before training (generator backward had leaky/upsample in the wrong order; `forward_cache` fed conv3 the raw conv2 output instead of the activated one). |
+| **GAN v4 (DCGAN)** (`src/gan_v4.py`, `benchmarks/run_gan_v4.py`) | Convolutional generator (z(100) → Dense 1568 → 32×7×7 → upsample → Conv 32→16 → upsample → Conv 16→8 → Conv 8→1, tanh) + strided-conv discriminator (Conv 1→16 s2 → Conv 16→32 s2 → Dense 1), **170,594 params**, Adam beta1=0.5, lr 2e-4, label smoothing 0.1, im2col conv on the C matmul kernel (118 ms/sample) | Pilot (2,000 images, 3 epochs, 12 min): D loss **0.66**, G loss **0.70** — balanced throughout, the first GAN in this repo with NO discriminator dominance (v1 ended D 0.47/G 1.0; v2 D 0.44/G 1.73). D(real) **0.544**, D(fake) **0.491** — the discriminator barely separates real from fake. Mean pairwise cosine **0.622** (real 0.720). CNN digit recognizer on 200 fakes: **largest class 8 at 105/200 (53%), mean confidence 0.652** — blobs still read as 8. **Verdict so far: not digits yet, but real signal** — the samples are localized structured ink blobs, not the uniform static noise of v1. Full run (60,000 images, 10 epochs) **STOPPED at epoch 7 (Dec 2026)**: the mid-run evals showed the checkpoint discriminator was broken — epoch 4 it called 70% of reals real, epoch 7 it rejected 98% of real images — while the recorded losses stayed ~0.55/1.35. **Root cause: a stale `_WT` cache** — `BatchedDense` caches W transposed on first forward, `BatchedAdam.step` updates W in place, and the v4 training path never called `mark_dirty()` (v2/v3 do), so both dense layers' forwards were frozen at their initial weights for the whole run; only the conv layers learned, hence strokes, not digits. The grad checks never caught it (no Adam step between forward and backward). **Fixed in `src/gan_v4.py`** (`mark_dirty()` on both networks + calls after each Adam step) with a regression test (`tests/test_gan_v4_stale_cache.py`, negative control verified: 2/3 fail with the calls removed, 3/3 pass with them). A fixed pilot (2,000 images, 3 epochs) validates the fix: the eval-implied D loss **0.637** matches the recorded **0.638** exactly — the losses are honest now. A **fresh full run** follows the fix (the 7-epoch weights are contaminated, not resumed). The fresh full run (60,000 images, 10 epochs, Dec 2026) **COMPLETED**: D loss **0.6373**, G loss **0.9344** (per-epoch D [0.652, 0.588, 0.597, 0.620, 0.631, 0.636, 0.638, 0.638, 0.638, 0.637], G [0.845, 0.999, 1.013, 0.981, 0.954, 0.944, 0.938, 0.933, 0.936, 0.934]). Final eval on 200 fakes: D(real) **0.485**, D(fake) **0.428**, **24%** of fakes called real; CNN recognizer spreads across all 10 digits (mean top-1 confidence **0.803**); mean pairwise cosine fake **0.710** vs real 0.720. Honest verdict: **still no readable digits** — the samples are structured loop-like strokes, a couple vaguely 9/6-shaped, not clean digits. The losses are trustworthy this time: the eval-implied D loss ≈ 0.63 matches the recorded 0.637. Weights saved (`data/gan_v4_model.json`, not pushed); results `benchmarks/gan_v4_results.json`, samples `examples/gan_v4_samples.txt`. Mid-epoch checkpointing (Dec 2026, `data/gan_v4_checkpoint_mid.json`, every 50 batches ≈ 3 min — tightened from 250 on 8 Dec because VM restarts kept killing runs before the first save) resumes inside an epoch after a VM restart — bit-identical (resume-parity test `tests/test_gan_v4_mid_epoch_resume.py`; a driver-level kill/relaunch smoke test matches the uninterrupted run's losses exactly). See `benchmarks/gan_v4_runlog.md`. Samples: `examples/gan_v4_samples.txt`. Two real bugs were caught by gradient checks before training (generator backward had leaky/upsample in the wrong order; `forward_cache` fed conv3 the raw conv2 output instead of the activated one). |
 
 The GPT also runs in the browser: `demo/gpt.html` ships the real
 trained weights (`demo/gpt_lrdecay_weights.js`, re-exported from the
-4,750-step LR-decay model — a drop-in swap for `demo/gpt_weights.js`, same
+5,250-step LR-decay model — a drop-in swap for `demo/gpt_weights.js`, same
 architecture) and generates text live, verified with Node (logits
-match the Python model to 2.2e-15, greedy 20-token continuation
+match the Python model to 3.6e-15, greedy 20-token continuation
 identical). If the decayed weights fail to load, the page falls back
 to the 3,250-step weights (`demo/gpt_long_weights.js`), then the
 300-step weights (`demo/gpt_weights.js`).
@@ -244,13 +248,13 @@ seed 1234, 80 new tokens — verbatim from
 >
 > `HAMLET:` → "Your poor aperiencans people, / Meast Joake and eyes haps by the him. / SICINIUS: / U"
 
-LR-decay samples (4,750 steps, same prompts, temperature 0.8, top_k 40 — verbatim from `benchmarks/gpt_results_lrdecay.json`):
+LR-decay samples (5,250 steps, same prompts, temperature 0.8, top_k 40 — verbatim from `benchmarks/gpt_results_lrdecay.json`):
 
-> `First Citizen:` → "Your pray at rece Romand, or so friem, / And seletnore him were have littly and / To"
+> `First Citizen:` → "Your pray at of he hold new. / MENENIUS: / No of his changely the greates to be bei"
 >
-> `To be, or not to be` → "To be, or not to besolved, / That so cainues of most friem: / Come, now, and they tell the state / Bealin"
+> `To be, or not to be` → "To be, or not to bese voices and the Volsces of the wead, / And she with a sees the grave upon a leav"
 
-Real-word fraction improved to ~79% (52/66), and one real clause survives ("Come, now, and they tell the state") — but invented words still appear in every line and no sentence is followable end-to-end.
+Real-word fraction ~80% (63/79) — but invented words still appear in every line and no sentence is followable end-to-end.
 
 Readability, honestly: real words now dominate (~69% of generated
 words appear in Tiny Shakespeare, ~73% counting real English words
@@ -442,12 +446,12 @@ This project goes further, in pure Python with no dependencies:
 | Adam / RMSprop / schedules | ❌ | ✅ + clipping + early stopping + AdamW + Muon |
 | Model save / load | ❌ | ✅ JSON, bit-identical roundtrip |
 | Autograd engine | ❌ (except micrograd) | ✅ `Value` + `backward()`, max grad-check error 2.1e-10 |
-| GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 1.63, val loss 1.76 (4,750 steps, LR decay, best 1.755), browser demo — samples much better but still not coherent sentences |
-| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6; GAN v3 (conditional GAN, 12 experiments) also negative — best 12% vs 10% chance, no digits; GAN v4 (DCGAN) pilot balanced (D 0.66/G 0.70, no D dominance) with structured blobs but still no digits — full 60k run STOPPED at epoch 7 after a stale `_WT` cache bug was found (dense forwards frozen at init weights; recorded losses looked fine while the true discriminator was broken) — fixed + regression test, fixed pilot validates the fix, fresh full run next |
+| GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 1.63, val loss 1.72 (5,250 steps, LR decay, best 1.7238), browser demo — samples much better but still not coherent sentences |
+| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6; GAN v3 (conditional GAN, 12 experiments) also negative — best 12% vs 10% chance, no digits; GAN v4 (DCGAN) pilot balanced (D 0.66/G 0.70, no D dominance) with structured blobs but still no digits — full 60k run STOPPED at epoch 7 after a stale `_WT` cache bug was found (dense forwards frozen at init weights; recorded losses looked fine while the true discriminator was broken) — fixed + regression test, fixed pilot validates the fix; fresh full run COMPLETED 10/10 (Dec 2026): D 0.637/G 0.934, D near chance (real 0.485/fake 0.428), CNN spreads across all 10 digits (conf 0.803) — still no readable digits, samples are structured strokes; losses verified honest this time |
 | More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
-| Tests | few | **430, all passing, incl. gradient checks** |
+| Tests | few | **445, all passing, incl. gradient checks** |
 | Browser demo | ❌ | ✅ XOR visualizer + handwritten-digit canvas + GPT text demo |
 
 ## How to run
@@ -502,8 +506,8 @@ python3 benchmarks/run_gan_v2.py        # GAN v2 (minibatch
                                         # full 60,000 MNIST (~3.4 h;
                                         # stopped: negative result)
 python3 benchmarks/run_gpt_lrdecay.py   # tiny GPT, LR-decay
-                                        # continuation to 4,750 steps
-                                        # (val 1.76, resumable)
+                                        # continuation to 5,250 steps
+                                        # (val 1.72, resumable)
 python3 benchmarks/run_gan_v3.py        # GAN v3 (conditional GAN),
                                         # 12 small experiments
                                         # (negative result)
@@ -567,11 +571,11 @@ Pages site for this repo) and:
   The Words-mode 14×14 preview used to stay blank; it now draws one
   tile per letter segment.
 - **Tiny GPT** (`demo/gpt.html`) — the 107,453-parameter Transformer
-  from `src/gpt.py`, with its real trained weights (now the 4,750-step
-  LR-decay model, val loss 1.76 — the page falls back to the 3,250-step
+  from `src/gpt.py`, with its real trained weights (now the 5,250-step
+  LR-decay model, val loss 1.72 — the page falls back to the 3,250-step
   weights, then the 300-step weights, if they fail to load),
   generating text live in your browser.
-  Samples are much better than after 300 steps — ~79% real words,
+  Samples are much better than after 300 steps — ~80% real words,
   speaker labels, working punctuation — but still no coherent
   sentences. The page says so.
 - **Vanilla GAN** (`demo/gan.html`) — the generator from `src/gan.py`,
@@ -652,7 +656,7 @@ build-your-own-neural-network/
 │   ├── gpt_model.json   # trained GPT weights, 30 steps (107,453 params)
 │   ├── gpt_model_300.json # trained GPT weights, 300 steps (val 2.44)
 │   ├── gpt_model_long.json # trained GPT weights, 3,250 steps (val 1.91)
-│   ├── gpt_model_lrdecay.json # trained GPT weights, 4,750 steps (val 1.76)
+│   ├── gpt_model_lrdecay.json # trained GPT weights, 5,250 steps (val 1.72)
 │   ├── gan_v2_model.json # GAN v2 weights, epoch 6 of 12 (stopped;
 │   │                    # negative result -- no real digits)
 │   ├── emnist_letter_model.json # letter CNN weights (88.45% test,
@@ -675,7 +679,7 @@ build-your-own-neural-network/
 │   ├── gpt_results.json
 │   ├── gpt_results_long.json # long-run results: val curve, samples
 │   ├── run_gpt_lrdecay.py # tiny GPT, LR-decay continuation to
-│   │                      # 4,750 steps (resumable, plateau-stopped)
+│   │                      # 5,250 steps (resumable, cap reached)
 │   ├── gpt_results_lrdecay.json # LR-decay results: val curve, samples
 │   ├── run_gan.py         # vanilla GAN training, 10 epochs
 │   ├── run_gan_resumable.py # vanilla GAN, resumable checkpoints
@@ -864,7 +868,7 @@ build-your-own-neural-network/
 │   ├── gpt_long_weights.js # trained GPT weights, 3,250-step model
 │   │                    # (the demo falls back to these if the
 │   │                    # LR-decay weights fail to load)
-│   ├── gpt_lrdecay_weights.js # trained GPT weights, 4,750-step
+│   ├── gpt_lrdecay_weights.js # trained GPT weights, 5,250-step
 │   │                    # LR-decay model (the demo loads these
 │   │                    # first, then the 3,250-step file, then
 │   │                    # the 300-step file)
@@ -899,9 +903,9 @@ build-your-own-neural-network/
   The long GPT (val loss 1.9131, best 1.8903) was re-verified the
   same way from its saved weights (`tests/test_gpt_long.py`), and
   its demo weights in Node (logits 3.6e-15, greedy identical). The
-  LR-decay GPT (val loss 1.7621, best 1.7550) was re-verified the
+  LR-decay GPT (val loss 1.7238, best 1.7238) was re-verified the
   same way (`tests/test_gpt_lrdecay.py`, `tests/test_nn_api.py`),
-  and its demo weights in Node (logits 2.2e-15, greedy identical). The
+  and its demo weights in Node (logits 3.6e-15, greedy identical). The
   letter model (88.45% raw / 88.11% canvas) was re-verified from
   its saved weights on the full 20,800-image test set
   (`tools/verify_letter_model.py`: exact match). GAN v2 was

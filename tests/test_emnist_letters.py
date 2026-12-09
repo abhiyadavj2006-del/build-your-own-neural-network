@@ -270,10 +270,29 @@ class TestLetterCheckpointRoundTrip(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "ckpt.json")
             save_checkpoint(path, net, opt, 1, 10.0, [3.0], config)
-            bad = dict(config, epochs=4)
+            bad = dict(config, lr=0.004)
             with self.assertRaises(ValueError):
                 load_checkpoint(path, bad)
         print("  checkpoint config-mismatch rejected")
+
+    def test_epochs_extension_allowed(self):
+        # A checkpoint saved with epochs=3, 1 done, may be resumed with
+        # a larger planned total (trains epochs 2..5) but never shrunk.
+        net = LetterCNN(seed=42)
+        opt = Adam(lr=0.003)
+        config = dict(conv_filters=8, hidden=64, n_classes=26, seed=42,
+                      lr=0.003, batch_size=32, train_n=124800, epochs=3,
+                      shuffle_rng=random.Random(42))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ckpt.json")
+            save_checkpoint(path, net, opt, 1, 10.0, [3.0], config)
+            extended = dict(config, epochs=5)
+            _, _, done, _, _ = load_checkpoint(path, extended)
+            self.assertEqual(done, 1)
+            shrunk = dict(config, epochs=2)
+            with self.assertRaises(ValueError):
+                load_checkpoint(path, shrunk)
+        print("  checkpoint epochs extension allowed, shrink rejected")
 
 
 if __name__ == "__main__":

@@ -289,8 +289,8 @@ class TestRegistry(unittest.TestCase):
         self.assertAlmostEqual(val, 1.9131, delta=0.01)
 
     def test_load_gpt_lrdecay_is_the_decayed_model(self):
-        # 4,750 steps (LR-decay continuation of the 3,250-step model),
-        # not the long model: its val loss is the recorded 1.7621,
+        # 5,250 steps (LR-decay continuation of the 3,250-step model),
+        # not the long model: its val loss is the recorded 1.7238,
         # not 1.9131 (recomputed from the weights here on the same
         # 8 val batches, seed 43).
         from gpt import CharTokenizer, evaluate, load_corpus  # noqa: E402
@@ -302,7 +302,7 @@ class TestRegistry(unittest.TestCase):
         val_ids = data[int(0.9 * len(data)):]
         val = evaluate(t.model, val_ids, 8, t.model.block_size,
                        seed=43)
-        self.assertAlmostEqual(val, 1.7621, delta=0.01)
+        self.assertAlmostEqual(val, 1.7238, delta=0.01)
 
     def test_load_gan_v2_generates_but_draws_no_digits(self):
         # The v2 generator loads through the v2 reader (the v1

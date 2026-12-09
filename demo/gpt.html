@@ -61,10 +61,10 @@ embedding + 2 causal transformer blocks + language-model head.</p>
 
 <p class="sub">Model: <span id="info"></span><br>
 Weights: <code>gpt_lrdecay_weights.js</code> (exported from the trained
-Python model, <code>data/gpt_model_lrdecay.json</code> — 4,750 steps,
-val loss 1.76). Forward pass: <code>gpt.js</code> — plain JavaScript,
+Python model, <code>data/gpt_model_lrdecay.json</code> — 5,250 steps,
+val loss 1.72). Forward pass: <code>gpt.js</code> — plain JavaScript,
 verified against the Python model with node (logits match to
-~2.2e-15, greedy generation identical). If the LR-decay weights fail
+~3.6e-15, greedy generation identical). If the LR-decay weights fail
 to load, the page falls back to the long weights
 (<code>gpt_long_weights.js</code>, val loss 1.91), then the 300-step
 weights (<code>gpt_weights.js</code>, val loss 2.44).</p>
@@ -75,7 +75,7 @@ weights (<code>gpt_weights.js</code>, val loss 2.44).</p>
 <script src="gpt.js"></script>
 <script>
 (function () {
-  // Weights load with a graceful fallback: the 4,750-step LR-decay
+  // Weights load with a graceful fallback: the 5,250-step LR-decay
   // weights first, then the 3,250-step long weights, then the
   // 300-step weights if they fail to load (e.g. an old cached copy
   // of the page). initGPT() only runs once weights are present.

@@ -1506,10 +1506,10 @@ MODEL_REGISTRY = {
     "gpt-lrdecay": {
         "kind": "text",
         "path": "data/gpt_model_lrdecay.json",
-        "what": "Tiny GPT continued with cosine LR decay (4,750 "
+        "what": "Tiny GPT continued with cosine LR decay (5,250 "
                 "steps) -- same API as load('gpt'), best text yet",
-        "measured": "val loss 1.76 (best 1.755), 4,750 steps; text "
-                "improved (~79% real words) but still not "
+        "measured": "val loss 1.72 (best 1.7238), 5,250 steps; text "
+                "improved (~80% real words) but still not "
                 "mostly-coherent -- no followable sentence",
         "status": "ready",
     },
