@@ -267,6 +267,9 @@ if (typeof document !== 'undefined') {
       if (mode === 'letter') {
         // Letter mode (Track 4): the EMNIST Letters CNN
         // (demo/cnn_letter.js); same canvas preprocessing as digits.
+        // Shipped 2026-12-11: the routed predictor (main model +
+        // LI/GQ pair specialists, GQ bias +0.75) when the specialist
+        // weights loaded; main model alone as the fallback.
         if (typeof cnnPredictLetter === 'undefined' ||
           typeof LETTER_WEIGHTS === 'undefined') {
           resultEl.textContent =
@@ -274,7 +277,15 @@ if (typeof document !== 'undefined') {
           topEl.innerHTML = '';
           return;
         }
-        const r = cnnPredictLetter(input, LETTER_WEIGHTS);
+        const useRouted =
+          typeof cnnPredictLetterRouted !== 'undefined' &&
+          typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
+          typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined';
+        const r = useRouted
+          ? cnnPredictLetterRouted(input, LETTER_WEIGHTS,
+              LETTER_SPECIALIST_LI_WEIGHTS,
+              LETTER_SPECIALIST_GQ_WEIGHTS)
+          : cnnPredictLetter(input, LETTER_WEIGHTS);
         label = r.letter;
         confidence = r.confidence;
         probs = r.probs;

@@ -58,6 +58,11 @@ from run_cnn import downscale_14x14_3d  # noqa: E402
 from export_digit_model_aug import _to_uint8, canvas_transform  # noqa: E402
 
 RESULTS_JSON = os.path.join(BENCH, "word_results.json")
+# Shipped demo results (routed wrapper: main letter CNN + LI/GQ
+# specialists, GQ bias +0.75), measured by
+# benchmarks/verify_gq_ship.py -- demo/word.js WORD_MODEL_INFO must
+# match THESE, not the main-model-only word_results.json.
+SHIP_RESULTS_JSON = os.path.join(BENCH, "gq_ship_results.json")
 WORD_JS = os.path.join(ROOT, "demo", "word.js")
 INDEX_HTML = os.path.join(ROOT, "demo", "index.html")
 DIGIT_JS = os.path.join(ROOT, "demo", "digit.js")
@@ -296,12 +301,16 @@ class TestWordDemo(unittest.TestCase):
               f"components {h['components']} (word {h['word']!r})")
 
     def test_word_model_info_matches_results(self):
-        with open(RESULTS_JSON) as f:
-            res = json.load(f)
+        # The demo ships the routed wrapper, so WORD_MODEL_INFO must
+        # match benchmarks/gq_ship_results.json (verified by
+        # benchmarks/verify_gq_ship.py), not the main-model-only
+        # benchmarks/word_results.json.
+        with open(SHIP_RESULTS_JSON) as f:
+            res = json.load(f)["words"]
         with open(WORD_JS) as f:
             js = f.read()
-        n = res["normal_spacing"]
-        t = res["tight_spacing"]
+        n = res["normal"]
+        t = res["tight"]
         for needle in (
                 f"wordAccuracyNormal: {n['word_accuracy']}",
                 f"wordCorrectNormal: {n['word_correct']}",
@@ -317,7 +326,7 @@ class TestWordDemo(unittest.TestCase):
             self.assertIn(needle, js,
                           f"demo/word.js WORD_MODEL_INFO missing "
                           f"{needle!r}")
-        print("\n  WORD_MODEL_INFO matches benchmarks/word_results.json")
+        print("\n  WORD_MODEL_INFO matches benchmarks/gq_ship_results.json")
 
     def test_check_vectors_well_formed(self):
         with open(CHECK_JSON) as f:

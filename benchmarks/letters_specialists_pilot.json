@@ -1,0 +1,1287 @@
+{
+  "pilot": "letters pair specialists (L/I, G/Q), report only",
+  "epochs_per_specialist": 2,
+  "lr": 0.003,
+  "baselines": {
+    "shipped_5ep": {
+      "raw": 0.8845,
+      "canvas": 0.8811,
+      "weak": {
+        "L": 0.674,
+        "G": 0.672,
+        "Q": 0.734,
+        "I": 0.77
+      }
+    },
+    "cont10": {
+      "raw": 0.877,
+      "canvas": 0.8824
+    },
+    "words_normal": {
+      "word": 0.5,
+      "letter": 0.8738,
+      "seg_errors": 1
+    },
+    "words_tight": {
+      "word": 0.5,
+      "letter": 0.8691,
+      "seg_errors": 2
+    }
+  },
+  "pair_subsets": {
+    "LI": {
+      "specialist": {
+        "n": 1600,
+        "raw": 0.76375,
+        "canvas": 0.761875,
+        "raw_correct": 1222,
+        "canvas_correct": 1219
+      },
+      "main_model": {
+        "n": 1600,
+        "raw": 0.731875,
+        "canvas": 0.721875,
+        "raw_correct": 1171,
+        "canvas_correct": 1155
+      }
+    },
+    "GQ": {
+      "specialist": {
+        "n": 1600,
+        "raw": 0.843125,
+        "canvas": 0.819375,
+        "raw_correct": 1349,
+        "canvas_correct": 1311
+      },
+      "main_model": {
+        "n": 1600,
+        "raw": 0.763125,
+        "canvas": 0.703125,
+        "raw_correct": 1221,
+        "canvas_correct": 1125
+      }
+    }
+  },
+  "wrapper_letters": {
+    "raw": 0.8848076923076923,
+    "raw_correct": 18404,
+    "canvas": 0.8827884615384616,
+    "canvas_correct": 18362,
+    "test_total": 20800,
+    "per_class_canvas": [
+      0.885,
+      0.86875,
+      0.9175,
+      0.92,
+      0.94,
+      0.915,
+      0.59875,
+      0.89875,
+      0.805,
+      0.9,
+      0.89875,
+      0.66375,
+      0.9175,
+      0.8875,
+      0.9225,
+      0.90875,
+      0.815,
+      0.83375,
+      0.9525,
+      0.91,
+      0.90875,
+      0.90625,
+      0.9525,
+      0.9325,
+      0.91875,
+      0.975
+    ],
+    "confusion_matrix_canvas": [
+      [
+        708,
+        1,
+        4,
+        6,
+        3,
+        1,
+        3,
+        23,
+        1,
+        1,
+        1,
+        1,
+        0,
+        2,
+        5,
+        1,
+        21,
+        5,
+        0,
+        1,
+        2,
+        0,
+        0,
+        0,
+        0,
+        10
+      ],
+      [
+        6,
+        695,
+        0,
+        16,
+        11,
+        0,
+        13,
+        24,
+        2,
+        0,
+        1,
+        11,
+        0,
+        2,
+        2,
+        0,
+        3,
+        2,
+        3,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        8
+      ],
+      [
+        4,
+        0,
+        734,
+        4,
+        41,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        8,
+        0,
+        0,
+        2,
+        0,
+        1,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      [
+        13,
+        5,
+        1,
+        736,
+        1,
+        0,
+        0,
+        3,
+        1,
+        3,
+        0,
+        1,
+        0,
+        1,
+        24,
+        1,
+        3,
+        0,
+        4,
+        2,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        6,
+        2,
+        16,
+        0,
+        752,
+        8,
+        0,
+        0,
+        2,
+        1,
+        0,
+        2,
+        0,
+        0,
+        2,
+        2,
+        0,
+        2,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        4
+      ],
+      [
+        1,
+        0,
+        0,
+        3,
+        9,
+        732,
+        1,
+        0,
+        2,
+        2,
+        0,
+        1,
+        0,
+        0,
+        0,
+        6,
+        6,
+        5,
+        7,
+        22,
+        0,
+        0,
+        0,
+        0,
+        2,
+        1
+      ],
+      [
+        37,
+        17,
+        18,
+        2,
+        7,
+        7,
+        479,
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        1,
+        2,
+        0,
+        208,
+        0,
+        10,
+        0,
+        1,
+        0,
+        1,
+        1,
+        4,
+        1
+      ],
+      [
+        12,
+        3,
+        0,
+        2,
+        0,
+        0,
+        0,
+        719,
+        1,
+        0,
+        12,
+        6,
+        3,
+        29,
+        0,
+        0,
+        0,
+        1,
+        0,
+        2,
+        4,
+        0,
+        2,
+        3,
+        0,
+        1
+      ],
+      [
+        0,
+        0,
+        1,
+        1,
+        2,
+        2,
+        2,
+        0,
+        644,
+        8,
+        0,
+        130,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        2,
+        1,
+        4
+      ],
+      [
+        2,
+        2,
+        0,
+        10,
+        0,
+        0,
+        3,
+        2,
+        37,
+        720,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        3,
+        0,
+        5,
+        6,
+        1,
+        1,
+        0,
+        1,
+        2,
+        3
+      ],
+      [
+        1,
+        0,
+        0,
+        4,
+        3,
+        4,
+        0,
+        30,
+        0,
+        0,
+        719,
+        7,
+        0,
+        2,
+        0,
+        0,
+        0,
+        1,
+        0,
+        11,
+        1,
+        1,
+        1,
+        13,
+        1,
+        1
+      ],
+      [
+        0,
+        0,
+        8,
+        8,
+        1,
+        0,
+        0,
+        5,
+        244,
+        0,
+        0,
+        531,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0
+      ],
+      [
+        6,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0,
+        0,
+        0,
+        0,
+        734,
+        32,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        10,
+        0,
+        0,
+        0
+      ],
+      [
+        18,
+        0,
+        0,
+        6,
+        0,
+        0,
+        0,
+        24,
+        0,
+        0,
+        1,
+        0,
+        13,
+        710,
+        0,
+        2,
+        0,
+        5,
+        0,
+        0,
+        6,
+        2,
+        9,
+        3,
+        0,
+        1
+      ],
+      [
+        8,
+        3,
+        3,
+        31,
+        6,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        3,
+        738,
+        0,
+        4,
+        0,
+        1,
+        0,
+        2,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        5,
+        2,
+        0,
+        6,
+        2,
+        16,
+        2,
+        0,
+        1,
+        0,
+        0,
+        3,
+        0,
+        1,
+        3,
+        727,
+        14,
+        7,
+        0,
+        4,
+        0,
+        0,
+        0,
+        0,
+        7,
+        0
+      ],
+      [
+        64,
+        3,
+        2,
+        3,
+        5,
+        9,
+        19,
+        0,
+        7,
+        3,
+        0,
+        0,
+        0,
+        1,
+        14,
+        0,
+        652,
+        2,
+        4,
+        2,
+        1,
+        0,
+        0,
+        0,
+        2,
+        7
+      ],
+      [
+        31,
+        4,
+        2,
+        0,
+        7,
+        7,
+        0,
+        2,
+        4,
+        0,
+        7,
+        2,
+        0,
+        4,
+        0,
+        3,
+        4,
+        667,
+        1,
+        15,
+        0,
+        12,
+        0,
+        2,
+        18,
+        8
+      ],
+      [
+        3,
+        0,
+        1,
+        0,
+        1,
+        1,
+        8,
+        1,
+        3,
+        18,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        762,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        1,
+        1,
+        6,
+        13,
+        5,
+        2,
+        0,
+        9,
+        4,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        1,
+        2,
+        0,
+        728,
+        0,
+        0,
+        0,
+        5,
+        10,
+        10
+      ],
+      [
+        5,
+        0,
+        2,
+        6,
+        0,
+        0,
+        0,
+        11,
+        1,
+        3,
+        2,
+        1,
+        0,
+        5,
+        5,
+        0,
+        2,
+        0,
+        1,
+        0,
+        727,
+        19,
+        7,
+        2,
+        1,
+        0
+      ],
+      [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        1,
+        4,
+        0,
+        1,
+        0,
+        6,
+        0,
+        0,
+        1,
+        4,
+        0,
+        0,
+        31,
+        725,
+        3,
+        1,
+        19,
+        1
+      ],
+      [
+        2,
+        1,
+        0,
+        1,
+        0,
+        0,
+        0,
+        3,
+        0,
+        1,
+        0,
+        0,
+        1,
+        21,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        6,
+        1,
+        762,
+        0,
+        0,
+        1
+      ],
+      [
+        2,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3,
+        2,
+        0,
+        10,
+        0,
+        1,
+        2,
+        0,
+        0,
+        1,
+        2,
+        0,
+        5,
+        2,
+        4,
+        0,
+        746,
+        14,
+        4
+      ],
+      [
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        4,
+        2,
+        3,
+        9,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        9,
+        1,
+        0,
+        4,
+        5,
+        20,
+        0,
+        3,
+        735,
+        1
+      ],
+      [
+        3,
+        0,
+        0,
+        1,
+        2,
+        0,
+        5,
+        0,
+        3,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        3,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        780
+      ]
+    ]
+  },
+  "wrapper_words_normal": {
+    "tag": "normal",
+    "gap_lo": 2,
+    "gap_hi": 6,
+    "merge_gap": 1,
+    "n_words": 200,
+    "word_correct": 101,
+    "word_accuracy": 0.505,
+    "letter_correct": 830,
+    "letter_total": 951,
+    "letter_accuracy": 0.8727655099894848,
+    "letter_accuracy_note": "per-letter accuracy is measured on correctly-segmented words only, so segmentation and classification errors are never conflated",
+    "segmentation_errors": 1,
+    "segmentation_error_rate": 0.005,
+    "segmentation_error_words": [
+      {
+        "word": "NOT",
+        "found_segments": 4,
+        "segments": [
+          [
+            3,
+            24
+          ],
+          [
+            36,
+            55
+          ],
+          [
+            68,
+            69
+          ],
+          [
+            72,
+            92
+          ]
+        ],
+        "true_segments": [
+          [
+            3,
+            24
+          ],
+          [
+            36,
+            55
+          ],
+          [
+            68,
+            92
+          ]
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "true": "SPEAK",
+        "predicted": "SPEAK",
+        "segments_found": 5,
+        "letters": [
+          "S:1.00",
+          "P:0.99",
+          "E:0.96",
+          "A:0.71",
+          "K:0.54"
+        ]
+      },
+      {
+        "true": "CAUSE",
+        "predicted": "LAASE",
+        "segments_found": 5,
+        "letters": [
+          "L:0.73",
+          "A:0.73",
+          "A:0.51",
+          "S:1.00",
+          "E:0.90"
+        ]
+      },
+      {
+        "true": "HENCE",
+        "predicted": "HENCE",
+        "segments_found": 5,
+        "letters": [
+          "H:0.99",
+          "E:1.00",
+          "N:0.98",
+          "C:0.97",
+          "E:1.00"
+        ]
+      },
+      {
+        "true": "RIGHT",
+        "predicted": "KIGHT",
+        "segments_found": 5,
+        "letters": [
+          "K:0.86",
+          "I:0.88",
+          "G:0.43",
+          "H:0.99",
+          "T:0.74"
+        ]
+      },
+      {
+        "true": "MEET",
+        "predicted": "MEET",
+        "segments_found": 4,
+        "letters": [
+          "M:0.98",
+          "E:1.00",
+          "E:0.90",
+          "T:0.98"
+        ]
+      },
+      {
+        "true": "FOUGHT",
+        "predicted": "FOUQHT",
+        "segments_found": 6,
+        "letters": [
+          "F:1.00",
+          "O:0.95",
+          "U:0.97",
+          "Q:0.81",
+          "H:0.95",
+          "T:0.96"
+        ]
+      },
+      {
+        "true": "STRONG",
+        "predicted": "STAONQ",
+        "segments_found": 6,
+        "letters": [
+          "S:0.98",
+          "T:0.98",
+          "A:0.91",
+          "O:0.91",
+          "N:0.44",
+          "Q:0.53"
+        ]
+      },
+      {
+        "true": "TOUCH",
+        "predicted": "TOUCH",
+        "segments_found": 5,
+        "letters": [
+          "T:0.87",
+          "O:0.96",
+          "U:0.87",
+          "C:0.87",
+          "H:0.96"
+        ]
+      },
+      {
+        "true": "KNOW",
+        "predicted": "KNOW",
+        "segments_found": 4,
+        "letters": [
+          "K:0.71",
+          "N:0.89",
+          "O:0.77",
+          "W:0.98"
+        ]
+      },
+      {
+        "true": "COMING",
+        "predicted": "COMLWG",
+        "segments_found": 6,
+        "letters": [
+          "C:0.85",
+          "O:0.64",
+          "M:0.93",
+          "L:0.65",
+          "W:0.60",
+          "G:0.99"
+        ]
+      },
+      {
+        "true": "CONSUL",
+        "predicted": "CONSNI",
+        "segments_found": 6,
+        "letters": [
+          "C:0.97",
+          "O:0.98",
+          "N:0.78",
+          "S:1.00",
+          "N:0.48",
+          "I:0.84"
+        ]
+      },
+      {
+        "true": "FOOL",
+        "predicted": "FOOI",
+        "segments_found": 4,
+        "letters": [
+          "F:0.77",
+          "O:0.68",
+          "O:0.67",
+          "I:0.88"
+        ]
+      }
+    ],
+    "seconds": 11.5
+  },
+  "wrapper_words_tight": {
+    "tag": "tight",
+    "gap_lo": 0,
+    "gap_hi": 1,
+    "merge_gap": 1,
+    "n_words": 200,
+    "word_correct": 99,
+    "word_accuracy": 0.495,
+    "letter_correct": 821,
+    "letter_total": 947,
+    "letter_accuracy": 0.866948257655755,
+    "letter_accuracy_note": "per-letter accuracy is measured on correctly-segmented words only, so segmentation and classification errors are never conflated",
+    "segmentation_errors": 2,
+    "segmentation_error_rate": 0.01,
+    "segmentation_error_words": [
+      {
+        "word": "STAY",
+        "found_segments": 5,
+        "segments": [
+          [
+            3,
+            24
+          ],
+          [
+            33,
+            50
+          ],
+          [
+            59,
+            75
+          ],
+          [
+            80,
+            82
+          ],
+          [
+            92,
+            105
+          ]
+        ],
+        "true_segments": [
+          [
+            3,
+            24
+          ],
+          [
+            33,
+            50
+          ],
+          [
+            59,
+            82
+          ],
+          [
+            92,
+            105
+          ]
+        ]
+      },
+      {
+        "word": "WHO",
+        "found_segments": 4,
+        "segments": [
+          [
+            1,
+            2
+          ],
+          [
+            6,
+            26
+          ],
+          [
+            34,
+            49
+          ],
+          [
+            59,
+            80
+          ]
+        ],
+        "true_segments": [
+          [
+            1,
+            26
+          ],
+          [
+            34,
+            49
+          ],
+          [
+            59,
+            80
+          ]
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "true": "SPEAK",
+        "predicted": "SPEAH",
+        "segments_found": 5,
+        "letters": [
+          "S:1.00",
+          "P:0.80",
+          "E:0.99",
+          "A:0.42",
+          "H:0.88"
+        ]
+      },
+      {
+        "true": "CAUSE",
+        "predicted": "CQASE",
+        "segments_found": 5,
+        "letters": [
+          "C:0.79",
+          "Q:0.53",
+          "A:0.55",
+          "S:1.00",
+          "E:0.99"
+        ]
+      },
+      {
+        "true": "HENCE",
+        "predicted": "HENEE",
+        "segments_found": 5,
+        "letters": [
+          "H:0.99",
+          "E:1.00",
+          "N:0.89",
+          "E:0.56",
+          "E:0.95"
+        ]
+      },
+      {
+        "true": "RIGHT",
+        "predicted": "RIAHT",
+        "segments_found": 5,
+        "letters": [
+          "R:0.92",
+          "I:0.83",
+          "A:0.42",
+          "H:0.99",
+          "T:0.99"
+        ]
+      },
+      {
+        "true": "MEET",
+        "predicted": "MEET",
+        "segments_found": 4,
+        "letters": [
+          "M:1.00",
+          "E:0.99",
+          "E:1.00",
+          "T:0.94"
+        ]
+      },
+      {
+        "true": "FOUGHT",
+        "predicted": "FOUQHT",
+        "segments_found": 6,
+        "letters": [
+          "F:1.00",
+          "O:0.69",
+          "U:0.97",
+          "Q:0.74",
+          "H:0.93",
+          "T:0.98"
+        ]
+      },
+      {
+        "true": "STRONG",
+        "predicted": "SOROMG",
+        "segments_found": 6,
+        "letters": [
+          "S:1.00",
+          "O:0.69",
+          "R:0.47",
+          "O:0.86",
+          "M:0.83",
+          "G:0.81"
+        ]
+      },
+      {
+        "true": "TOUCH",
+        "predicted": "TOUCH",
+        "segments_found": 5,
+        "letters": [
+          "T:0.95",
+          "O:0.99",
+          "U:1.00",
+          "C:0.74",
+          "H:1.00"
+        ]
+      },
+      {
+        "true": "KNOW",
+        "predicted": "KNOW",
+        "segments_found": 4,
+        "letters": [
+          "K:0.90",
+          "N:0.96",
+          "O:0.68",
+          "W:1.00"
+        ]
+      },
+      {
+        "true": "COMING",
+        "predicted": "EOMING",
+        "segments_found": 6,
+        "letters": [
+          "E:0.55",
+          "O:0.96",
+          "M:0.98",
+          "I:0.90",
+          "N:0.90",
+          "G:0.80"
+        ]
+      },
+      {
+        "true": "CONSUL",
+        "predicted": "CONSUL",
+        "segments_found": 6,
+        "letters": [
+          "C:1.00",
+          "O:0.94",
+          "N:0.96",
+          "S:1.00",
+          "U:0.93",
+          "L:0.57"
+        ]
+      },
+      {
+        "true": "FOOL",
+        "predicted": "FOOI",
+        "segments_found": 4,
+        "letters": [
+          "F:1.00",
+          "O:0.83",
+          "O:0.97",
+          "I:0.82"
+        ]
+      }
+    ],
+    "seconds": 11.7
+  },
+  "files": {
+    "specialists": [
+      "/home/hatch/workspace/neural-network/data/emnist/letter_specialist_LI.json",
+      "/home/hatch/workspace/neural-network/data/emnist/letter_specialist_GQ.json"
+    ],
+    "checkpoints": [
+      "/home/hatch/workspace/neural-network/data/emnist/letter_specialist_LI_ckpt.json",
+      "/home/hatch/workspace/neural-network/data/emnist/letter_specialist_GQ_ckpt.json"
+    ]
+  },
+  "total_seconds": 677.1
+}

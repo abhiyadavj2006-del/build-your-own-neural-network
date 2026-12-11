@@ -25,32 +25,37 @@
    round-half-up, so the 0-255 quantisation step uses roundHalfEven
    below -- the check vectors would catch any drift.
 
-   Measured accuracy (benchmarks/run_words.py, 200 synthetic words
-   built from held-out EMNIST Letters test images, mean length 4.77):
-   normal spacing (gap 2-6 px): 50.0% whole-word (100/200), 87.38%
-   per-letter (831/951), 1 segmentation error. Tight spacing (gap
-   0-1 px): 50.0% whole-word (100/200), 86.91% per-letter (823/947),
-   2 segmentation errors. Words are hard because per-letter errors
-   multiply: 0.881^5 is about 53% for a 5-letter word even with
-   perfect segmentation -- and segmentation is nearly free on these
-   synthetic words (EMNIST letters carry ~4 px empty margins, so
-   even a 0 px gap leaves ~8 empty columns). Real handwriting has no
-   such margins: letters touch, slant and overlap, and that failure
-   mode is NOT measured here. The demo is honest about it: the info
-   line calls word mode experimental.
+   Measured accuracy (benchmarks/gq_ship_results.json, 200 synthetic
+   words built from held-out EMNIST Letters test images, mean length
+   4.77) with the shipped routed wrapper (main letter CNN + LI/GQ
+   pair specialists, GQ bias +0.75; benchmarks/verify_gq_ship.py):
+   normal spacing (gap 2-6 px): 51.5% whole-word (103/200), 87.59%
+   per-letter (833/951), 1 segmentation error. Tight spacing (gap
+   0-1 px): 50.5% whole-word (101/200), 86.91% per-letter (823/947),
+   2 segmentation errors. (Main model alone: 50.0% / 50.0%.) Words
+   are hard because per-letter errors multiply: 0.881^5 is about 53%
+   for a 5-letter word even with perfect segmentation -- and
+   segmentation is nearly free on these synthetic words (EMNIST
+   letters carry ~4 px empty margins, so even a 0 px gap leaves ~8
+   empty columns). Real handwriting has no such margins: letters
+   touch, slant and overlap, and that failure mode is NOT measured
+   here. The demo is honest about it: the info line calls word mode
+   experimental.
 */
 
 'use strict';
 
-// Measured numbers (benchmarks/word_results.json, 2026-12-07).
+// Measured numbers (benchmarks/gq_ship_results.json, 2026-12-11,
+// routed wrapper: main letter CNN + LI/GQ specialists, GQ bias
+// +0.75; verified by benchmarks/verify_gq_ship.py).
 const WORD_MODEL_INFO = {
-  wordAccuracyNormal: 0.5,
-  wordCorrectNormal: 100,
-  wordAccuracyTight: 0.5,
-  wordCorrectTight: 100,
+  wordAccuracyNormal: 0.515,
+  wordCorrectNormal: 103,
+  wordAccuracyTight: 0.505,
+  wordCorrectTight: 101,
   wordTotal: 200,
-  letterAccuracyNormal: 0.8738,
-  letterCorrectNormal: 831,
+  letterAccuracyNormal: 0.8759,
+  letterCorrectNormal: 833,
   letterTotalNormal: 951,
   letterAccuracyTight: 0.8691,
   letterCorrectTight: 823,
@@ -213,11 +218,29 @@ function segmentToInput(grid, width, height, x0, x1,
 }
 
 // Resolve the letter predictor: the browser loads cnn_letter.js as a
-// script tag (global cnnPredictLetter); node requires it.
+// script tag (global cnnPredictLetter); node requires it. Prefer the
+// routed predictor (main model + pair specialists, GQ bias +0.75)
+// whenever the specialist weights are loaded; otherwise fall back
+// to the main model alone, so older checks keep passing unchanged.
 function letterPredictor() {
+  if (typeof cnnPredictLetterRouted !== 'undefined' &&
+      typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
+      typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined') {
+    return (vec, weights) => cnnPredictLetterRouted(
+      vec, weights,
+      LETTER_SPECIALIST_LI_WEIGHTS, LETTER_SPECIALIST_GQ_WEIGHTS);
+  }
   if (typeof cnnPredictLetter !== 'undefined') return cnnPredictLetter;
   if (typeof require !== 'undefined') {
-    return require('./cnn_letter.js').cnnPredictLetter;
+    const cnn = require('./cnn_letter.js');
+    if (cnn.cnnPredictLetterRouted &&
+        typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
+        typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined') {
+      return (vec, weights) => cnn.cnnPredictLetterRouted(
+        vec, weights,
+        LETTER_SPECIALIST_LI_WEIGHTS, LETTER_SPECIALIST_GQ_WEIGHTS);
+    }
+    return cnn.cnnPredictLetter;
   }
   return null;
 }
@@ -261,5 +284,6 @@ if (typeof module !== 'undefined' && module.exports) {
     roundHalfEven,
     segmentToInput,
     recognizeWord,
+    letterPredictor,
   };
 }

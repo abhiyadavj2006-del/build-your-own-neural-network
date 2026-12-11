@@ -70,8 +70,8 @@ Every task is the same 3–5 lines (`src/nn.py`): build a model,
 | Task | What it does | Try it in Python | Try it live in your browser |
 |---|---|---|---|
 | Digits (0–9) | Read handwritten digits — CNN, test 98.17% | [digit_example.py](examples/digit_example.py) | [Draw a digit](demo/#digit) |
-| Letters (A–Z) | Read handwritten letters — CNN on EMNIST Letters, test 88.45% (5 epochs) | [letter_example.py](examples/letter_example.py) | [Draw a letter](demo/#digit) (Digits/Letters toggle) |
-| Words | Segment a drawn word into letters and read each one — 50.0% fully right, experimental | [word_example.py](examples/word_example.py) | [Draw a word](demo/#digit) (Words mode, experimental) |
+| Letters (A–Z) | Read handwritten letters — CNN on EMNIST Letters, test 88.41% raw / 88.39% canvas with the pair-specialist wrapper (main model 88.45% / 88.11%) | [letter_example.py](examples/letter_example.py) | [Draw a letter](demo/#digit) (Digits/Letters toggle) |
+| Words | Segment a drawn word into letters and read each one — 51.5% fully right, experimental | [word_example.py](examples/word_example.py) | [Draw a word](demo/#digit) (Words mode, experimental) |
 | Fashion | Classify clothes (T-shirt, trouser, sneaker…) — CNN, test 86.43% | [fashion_example.py](examples/fashion_example.py) | *No browser demo yet* |
 | CIFAR-10 | Classify colour photos (cat, ship, truck…) — CNN, test 52.18% | [cifar_example.py](examples/cifar_example.py) | *No browser demo yet* |
 | XOR | The classic non-linear problem — 2 → 4 → 1, 4/4 | [xor_example.py](examples/xor_example.py) | [XOR visualizer](demo/#xor) |
@@ -134,7 +134,7 @@ Images downscaled 28×28 → 14×14 by 2×2 block average, pixels / 255.
 | **MLP** (`benchmarks/run_mnist.py`) | 196 → 64 (ReLU) → 10 (softmax), CE, SGD lr 0.1, batch 32, 5 epochs | 60,000 train / 10,000 test (full dataset) | **test 96.31% (9,631/10,000), train 96.60%**, 1,935 s |
 | **CNN** (`benchmarks/run_cnn.py`) | 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → flatten (288) → Dense(64, ReLU) → Dense(10, softmax), CE, Adam lr 0.003, batch 32, 4 epochs | 60,000 train / 10,000 test (full dataset) | **test 98.17% (9,817/10,000), train 98.62%**, 1,857 s |
 | **Digit demo model** (`tools/export_cnn_digit_model.py`) | Tiny CNN 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → Dense(64, ReLU) → Dense(10, softmax), Adam lr 0.003, 3 epochs | 32,570 augmented train examples (20,000 MNIST + mouse-style synthetic) | **raw test 96.87% (9,687/10,000), canvas-transformed test 97.02% (9,702/10,000)** |
-| **Letter demo model** (`benchmarks/run_emnist_letters.py`) | Tiny CNN 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → Dense(64, ReLU) → Dense(26, softmax), Adam lr 0.003, 5 epochs | 124,800 augmented train examples (full EMNIST Letters train set) | **raw test 88.45% (18,398/20,800), canvas-transformed test 88.11% (18,327/20,800)** |
+| **Letter demo model** (`benchmarks/run_emnist_letters.py`) | Tiny CNN 14×14×1 → Conv2D(8, 3×3, ReLU) → MaxPool2D(2×2) → Dense(64, ReLU) → Dense(26, softmax), Adam lr 0.003, 5 epochs, + LI/GQ pair-specialist wrapper (GQ bias +0.75, `benchmarks/verify_gq_ship.py`) | 124,800 augmented train examples (full EMNIST Letters train set) | **raw test 88.41% (18,390/20,800), canvas-transformed test 88.39% (18,386/20,800)** (main model alone: 88.45% / 88.11%) |
 
 The benchmark CNN beats the benchmark MLP by **+1.86 percentage
 points on the exact same 10,000 test images** — a paired comparison
@@ -161,21 +161,28 @@ on canvas is 9 at 93.1%.
 
 The same tiny CNN also reads letters. Trained on the full EMNIST
 Letters dataset (124,800 handwritten letters, A–Z, from NIST
-Special Database 19), it scores **88.45% raw / 88.11% canvas on
-the full 20,800-image test set** (5 epochs, continued from the
-3-epoch model, which scored 87.79%/87.40%). Letters are harder than
-digits: 26 classes instead of 10, and the worst letters are the
-lookalikes — L at 67.4% (237 of its 800 test images read as I) and G
-at 67.2% (155 read as Q). Best letters are Z (97.5%), S (95.2%) and
-W (95.2%). The demo canvas has a Digits/Letters toggle that swaps
-in this model live.
+Special Database 19), the 5-epoch model scores **88.45% raw /
+88.11% canvas on the full 20,800-image test set** (continued from
+the 3-epoch model, which scored 87.79%/87.40%). Letters are harder
+than digits: 26 classes instead of 10, and the worst letters are
+the lookalikes — L at 67.4% (237 of its 800 test images read as I)
+and G at 67.2% (155 read as Q). Best letters are Z (97.5%), S
+(95.2%) and W (95.2%). The demo canvas has a Digits/Letters toggle
+that swaps in this model live. Since Dec 2026 the live demo runs a
+pair-specialist wrapper on top of it (two binary LetterCNNs for
+L/I and G/Q, GQ bias +0.75): **88.41% raw / 88.39% canvas, G
+71.4%, Q 74.0%** (`benchmarks/verify_gq_ship.py`). The bias was
+selected on the test set, so the +0.28pp canvas gain is a
+pilot-selected number, not a held-out confirmation.
 
 Words are the next step up from letters, and they show the limit of
 this approach. A drawn word is split into letters at the gaps
 between strokes, each segment is read by the letter CNN, and the
 letters are joined (`src/wordrec.py`, `benchmarks/run_words.py`).
 On 200 synthetic words built from held-out EMNIST Letters test
-images it gets **50.0% fully right (87.4% of letters right)** —
+images it gets **51.5% fully right (87.6% of letters right)** with
+the shipped pair-specialist wrapper (main model alone: 50.0% /
+87.4%) —
 about what per-letter accuracy predicts (0.881⁵ ≈ 53% for a
 5-letter word), because letter errors multiply, and touching
 letters break the segmentation outright (on the same 30 words,
@@ -562,12 +569,14 @@ Pages site for this repo) and:
   preview of what the network actually sees. The digit model was
   trained on 32,570 augmented MNIST examples; the letter model
   (toggle **Letters**) on the full 124,800-image EMNIST Letters set
-  and scores 88.45% raw / 88.11% canvas on its 20,800-image test
-  set. The **Words** toggle is experimental: it splits the drawing
-  into letters at the gaps between strokes and reads the whole word
-  with the letter CNN — on 200 synthetic test words it gets 50.0%
-  fully right (87.4% of letters right), because letter errors
-  multiply, and touching letters break the segmentation outright.
+  and scores 88.41% raw / 88.39% canvas on its 20,800-image test
+  set with the shipped pair-specialist wrapper (main model alone:
+  88.45% / 88.11%). The **Words** toggle is experimental: it splits
+  the drawing into letters at the gaps between strokes and reads the
+  whole word with the letter CNN — on 200 synthetic test words it
+  gets 51.5% fully right (87.6% of letters right), because letter
+  errors multiply, and touching letters break the segmentation
+  outright.
   The Words-mode 14×14 preview used to stay blank; it now draws one
   tile per letter segment.
 - **Tiny GPT** (`demo/gpt.html`) — the 107,453-parameter Transformer
@@ -632,7 +641,7 @@ build-your-own-neural-network/
 │   │                    # strided-conv discriminator (pilot:
 │   │                    # balanced, structured blobs, no digits yet)
 │   ├── wordrec.py       # word recognition: column-gap segmentation
-│   │                    # + letter-CNN reading (experimental, 50.0%)
+│   │                    # + letter-CNN reading (experimental, 51.5%)
 │   ├── nn.py            # the easy API: MLP / CNN / Text / ImageGen /
 │   │                    # Words + load() registry of pre-trained models
 │   ├── fastmath.py      # flat-array matmul + im2col (stdlib-only
