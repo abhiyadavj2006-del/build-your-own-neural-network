@@ -128,13 +128,13 @@ synthetic test, not easier.</p>
 
 <p><a href="gpt.html">Tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser. Honest status: after 3,250 training steps (val loss 1.91, down from 2.44 at 300 steps) the text has ~69% real words and working punctuation, but still no coherent sentences — the page says so.</p>
 
-<p><a href="gan.html">Vanilla GAN demo →</a> — the generator from
-<code>src/gan.py</code> draws 28&times;28 images live in your browser
-(weights fetched from
-<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>).
-Honest warning on the page: the generator is mode-collapsed, so what it
-draws is bright noise, not digits — it fools the discriminator 85% of
-the time without learning digit shapes.</p>
+<p><a href="gan.html">GAN v6 demo →</a> — pick a digit and the
+conditional DCGAN from <code>src/gan_v6.py</code> draws it live in
+your browser (weights ship with the page). Trained on the full
+60,000-image MNIST set with per-class feature matching: samples are
+readable digits, thicker and noisier than real MNIST — recognised
+99.0% by the training critic, 96–97% by independent classifiers.
+The discriminator collapsed in training; the page says so.</p>
 
 <p><b>Prefer Python?</b> Every demo above has a 3-line Python twin:
 <code>python3 quickstart.py</code> runs XOR + MNIST + GPT in ~40&nbsp;seconds,

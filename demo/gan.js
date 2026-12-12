@@ -1,31 +1,100 @@
-/* gan.js -- the from-scratch vanilla GAN, running in plain JavaScript.
+/* gan.js -- the GAN v6 conditional DCGAN, running in plain
+ * JavaScript.
  *
- * This is a faithful port of src/gan.py: the generator
- * (100 -> 256 LeakyReLU(0.2) -> 784 tanh) and the discriminator
- * (784 -> 256 LeakyReLU(0.2) -> 1 sigmoid), with the same loop order
- * as FastDense.forward (dot product of each weight row with the
- * input, plus bias), so generated pixels match the Python model to
- * within float rounding.
+ * This is a faithful port of the generator in src/gan_v5.py
+ * (Generator5, reused unchanged by src/gan_v6.py) and the
+ * discriminator in src/gan_v4.py (Discriminator4):
  *
- * The weights are NOT shipped in this repo (the trained file is
- * 9.4 MB, over the push limit). The demo page fetches the
- * gan-weights-v1 JSON from Hugging Face at runtime and passes it to
- * loadWeights() here. No libraries, no WebAssembly, no build step.
+ *   Generator:     z(100) + one-hot(digit) -> Dense 1568
+ *                  (LeakyReLU 0.2) -> 32x7x7 -> upsample x2 ->
+ *                  Conv 32->16 3x3 (LeakyReLU) -> upsample x2 ->
+ *                  Conv 16->8 3x3 (LeakyReLU) -> Conv 8->1 3x3
+ *                  (tanh) -> 28x28 image in [-1, 1]
+ *   Discriminator: Conv 1->16 3x3 s2 (LeakyReLU) -> Conv 16->32
+ *                  3x3 s2 (LeakyReLU) -> Dense 1568->1 (sigmoid)
+ *
+ * Weight layouts match the Python flat lists exactly: dense W is
+ * row-major (out x in); conv W is (F, C*3*3) in (f, c, u, v)
+ * order with "same" padding (pad amounts computed like
+ * BatchedConv2D._pad_amounts, including the asymmetric pad the
+ * stride-2 discriminator convs use). Generated pixels therefore
+ * match the Python model to within float rounding (verified by
+ * tests/test_demo_gan.py via tools/gan_demo_check.js).
+ *
+ * The weights ship in this repo as demo/gan_v6_weights.js
+ * (exported from data/gan_v6_full_model.json by
+ * tools/export_gan_v6_weights.py, floats rounded to 6 decimals)
+ * and are passed to loadWeights() here. No libraries, no
+ * WebAssembly, no build step.
  *
  * Works in the browser (window.GANJS) and under node
  * (module.exports) -- the node path is how the port is verified
- * against the Python model (see tests/test_demo_gan.py).
+ * against the Python model.
  */
 (function (root) {
   "use strict";
 
-  // -- dense layer: out[i] = dot(W[i], x) + b[i] -------------------------
-  function dense(W, b, x) {
-    var out = new Array(W.length);
-    for (var i = 0; i < W.length; i++) {
-      var row = W[i], s = b[i];
-      for (var j = 0; j < x.length; j++) s += row[j] * x[j];
-      out[i] = s;
+  // -- layers ---------------------------------------------------------------
+  // Dense: out[o] = b[o] + dot(W[o*inSize .. o*inSize+inSize), x).
+  function dense(W, b, x, outSize, inSize) {
+    var out = new Array(outSize);
+    for (var o = 0; o < outSize; o++) {
+      var base = o * inSize, s = b[o];
+      for (var i = 0; i < inSize; i++) s += W[base + i] * x[i];
+      out[o] = s;
+    }
+    return out;
+  }
+
+  // Conv2D 3x3 "same" padding, stride 1 or 2. X flat (C, H, W) ->
+  // flat (F, OH, OW). W flat (F, C*9) in (f, c, u, v) order.
+  function conv3x3(W, b, X, C, H, Wd, F, stride) {
+    var OH = Math.ceil(H / stride), OW = Math.ceil(Wd / stride);
+    var padH = Math.max((OH - 1) * stride + 3 - H, 0);
+    var padW = Math.max((OW - 1) * stride + 3 - Wd, 0);
+    var pt = Math.floor(padH / 2), pl = Math.floor(padW / 2);
+    var out = new Array(F * OH * OW);
+    var K = C * 9;
+    for (var f = 0; f < F; f++) {
+      var wBase = f * K, bf = b[f];
+      for (var i = 0; i < OH; i++) {
+        for (var j = 0; j < OW; j++) {
+          var s = bf;
+          for (var c = 0; c < C; c++) {
+            var xBase = c * H * Wd, kBase = wBase + c * 9;
+            for (var u = 0; u < 3; u++) {
+              var ih = i * stride + u - pt;
+              if (ih < 0 || ih >= H) continue;
+              var rowBase = xBase + ih * Wd, kk = kBase + u * 3;
+              for (var v = 0; v < 3; v++) {
+                var iw = j * stride + v - pl;
+                if (iw < 0 || iw >= Wd) continue;
+                s += W[kk + v] * X[rowBase + iw];
+              }
+            }
+          }
+          out[(f * OH + i) * OW + j] = s;
+        }
+      }
+    }
+    return out;
+  }
+
+  // Nearest-neighbour x2 upsample: (C, H, W) -> (C, 2H, 2W).
+  function upsample2(X, C, H, Wd) {
+    var out = new Array(C * 2 * H * 2 * Wd);
+    for (var c = 0; c < C; c++) {
+      for (var h = 0; h < H; h++) {
+        var src = (c * H + h) * Wd;
+        var dst = (c * 2 * H + 2 * h) * 2 * Wd;
+        for (var w = 0; w < Wd; w++) {
+          var v = X[src + w];
+          out[dst + 2 * w] = v;
+          out[dst + 2 * w + 1] = v;
+          out[dst + 2 * Wd + 2 * w] = v;
+          out[dst + 2 * Wd + 2 * w + 1] = v;
+        }
+      }
     }
     return out;
   }
@@ -45,66 +114,91 @@
     return out;
   }
 
-  function sigmoid(v) {
-    return 1 / (1 + Math.exp(-v));
-  }
-
   // -- weights -------------------------------------------------------------
-  // data: a parsed gan-weights-v1 JSON object (the file format written
-  // by GAN.save_weights in src/gan.py). Validates the format tag and
-  // the four layer shapes; returns a compact model object.
+  // data: a parsed gan-v6-weights-v1 object (the format written by
+  // GANv6.save_weights in src/gan_v6.py, and shipped to the browser
+  // as GAN_V6_WEIGHTS in demo/gan_v6_weights.js). Validates the
+  // format tag and every layer shape; returns a compact model.
   function loadWeights(data) {
-    if (!data || data.format !== "gan-weights-v1") {
+    if (!data || data.format !== "gan-v6-weights-v1") {
       throw new Error("gan.js: unknown weights format " +
         JSON.stringify(data && data.format));
     }
-    var latent = data.latent_dim, hidden = data.hidden_dim,
-        image = data.image_dim;
-    function layer(net, name, outSize, inSize) {
+    var latent = data.latent_dim, nClasses = data.n_classes;
+    function layer(net, name, wLen, bLen) {
       var saved = data[net][name];
-      if (!saved || saved.W.length !== outSize ||
-          saved.W[0].length !== inSize || saved.b.length !== outSize) {
+      if (!saved || saved.W.length !== wLen || saved.b.length !== bLen) {
         throw new Error("gan.js: " + net + "." + name + " shape mismatch " +
-          "(stored " + (saved && saved.W.length) + "x" +
-          (saved && saved.W[0] && saved.W[0].length) +
-          ", expected " + outSize + "x" + inSize + ")");
+          "(stored W " + (saved && saved.W.length) + " b " +
+          (saved && saved.b.length) + ", expected W " + wLen +
+          " b " + bLen + ")");
       }
       return { W: saved.W, b: saved.b };
     }
-    var g1 = layer("generator", "fc1", hidden, latent);
-    var g2 = layer("generator", "fc2", image, hidden);
-    var d1 = layer("discriminator", "fc1", hidden, image);
-    var d2 = layer("discriminator", "fc2", 1, hidden);
+    var gFc1 = layer("generator", "fc1", 1568 * (latent + nClasses), 1568);
+    var gConv1 = layer("generator", "conv1", 16 * 32 * 9, 16);
+    var gConv2 = layer("generator", "conv2", 8 * 16 * 9, 8);
+    var gConv3 = layer("generator", "conv3", 1 * 8 * 9, 1);
+    var dConv1 = layer("discriminator", "conv1", 16 * 1 * 9, 16);
+    var dConv2 = layer("discriminator", "conv2", 32 * 16 * 9, 32);
+    var dFc = layer("discriminator", "fc", 1568, 1);
     var alpha = (typeof data.alpha === "number") ? data.alpha : 0.2;
-    var params = (latent * hidden + hidden) + (hidden * image + image) +
-                 (image * hidden + hidden) + (hidden * 1 + 1);
+    var params = 0;
+    [gFc1, gConv1, gConv2, gConv3, dConv1, dConv2, dFc].forEach(
+      function (l) { params += l.W.length + l.b.length; });
     return {
-      latentDim: latent, hiddenDim: hidden, imageDim: image,
-      alpha: alpha, seed: data.seed, params: params,
-      g1: g1, g2: g2, d1: d1, d2: d2
+      latentDim: latent, nClasses: nClasses, alpha: alpha,
+      params: params,
+      gFc1: gFc1, gConv1: gConv1, gConv2: gConv2, gConv3: gConv3,
+      dConv1: dConv1, dConv2: dConv2, dFc: dFc
     };
   }
 
   // -- forward passes ------------------------------------------------------
-  // z: array of latent_dim standard-normal values.
+  // z: array of latent_dim standard-normal values; digit: 0..9.
   // Returns 784 values in [-1, 1] (tanh range, same as training).
-  function generate(model, z) {
+  function generate(model, z, digit) {
     if (z.length !== model.latentDim) {
       throw new Error("gan.js: noise vector must have length " +
         model.latentDim + ", got " + z.length);
     }
-    var h = leakyRelu(dense(model.g1.W, model.g1.b, z), model.alpha);
-    return tanh(dense(model.g2.W, model.g2.b, h));
+    if (digit < 0 || digit >= model.nClasses ||
+        Math.floor(digit) !== digit) {
+      throw new Error("gan.js: digit must be an integer in 0.." +
+        (model.nClasses - 1) + ", got " + digit);
+    }
+    var x = z.slice();
+    for (var c = 0; c < model.nClasses; c++) {
+      x.push(c === digit ? 1 : 0);
+    }
+    var h = dense(model.gFc1.W, model.gFc1.b, x,
+                  1568, model.latentDim + model.nClasses);
+    h = leakyRelu(h, model.alpha);                    // 32x7x7
+    h = upsample2(h, 32, 7, 7);                       // 32x14x14
+    h = conv3x3(model.gConv1.W, model.gConv1.b, h, 32, 14, 14, 16, 1);
+    h = leakyRelu(h, model.alpha);                    // 16x14x14
+    h = upsample2(h, 16, 14, 14);                     // 16x28x28
+    h = conv3x3(model.gConv2.W, model.gConv2.b, h, 16, 28, 28, 8, 1);
+    h = leakyRelu(h, model.alpha);                    // 8x28x28
+    h = conv3x3(model.gConv3.W, model.gConv3.b, h, 8, 28, 28, 1, 1);
+    return tanh(h);                                   // 1x28x28
   }
 
   // x: array of 784 values in [-1, 1]. Returns P(image is real).
+  // Honest note: this discriminator collapsed during v6 training
+  // (it scores real and generated images alike, ~0.45) -- the
+  // digit identity came from feature matching, not from fooling D.
   function discriminate(model, x) {
-    if (x.length !== model.imageDim) {
-      throw new Error("gan.js: image must have length " +
-        model.imageDim + ", got " + x.length);
+    if (x.length !== 784) {
+      throw new Error("gan.js: image must have length 784, got " +
+        x.length);
     }
-    var h = leakyRelu(dense(model.d1.W, model.d1.b, x), model.alpha);
-    return sigmoid(dense(model.d2.W, model.d2.b, h)[0]);
+    var h = conv3x3(model.dConv1.W, model.dConv1.b, x, 1, 28, 28, 16, 2);
+    h = leakyRelu(h, model.alpha);                    // 16x14x14
+    h = conv3x3(model.dConv2.W, model.dConv2.b, h, 16, 14, 14, 32, 2);
+    h = leakyRelu(h, model.alpha);                    // 32x7x7
+    var logit = dense(model.dFc.W, model.dFc.b, h, 1, 1568)[0];
+    return 1 / (1 + Math.exp(-logit));
   }
 
   // -- noise ---------------------------------------------------------------

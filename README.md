@@ -78,7 +78,7 @@ Every task is the same 3–5 lines (`src/nn.py`): build a model,
 | Iris | Classify flowers from measurements — test 100% | [iris_example.py](examples/iris_example.py) | *No browser demo* |
 | Regression | Predict a number instead of a class (R² = 1.00 on y = 2x + 1) | [regression_example.py](examples/regression_example.py) | *No browser demo* |
 | Text (GPT) | A tiny transformer that continues your writing — 5,250 steps, val loss 1.72, ~80% real words, still no coherent sentences | [gpt_example.py](examples/gpt_example.py) | [GPT demo](demo/gpt.html) |
-| Images (GAN) | A generator that draws 28×28 images — fools its discriminator 85%, but draws bright noise, not digits (mode collapse) | [gan_example.py](examples/gan_example.py) | [GAN demo](demo/gan.html) |
+| Images (GAN) | A conditional generator that draws the 28×28 digit you ask for — readable digits (thicker/noisier than real MNIST), recognised 99.0% by its training critic and 96–97% by independent classifiers | [gan_example.py](examples/gan_example.py) | [GAN demo](demo/gan.html) |
 
 Pre-trained models, zero training: `from nn import load` then
 `load("mnist")`, `load("mnist-cnn")`, `load("fashion")`,
@@ -95,8 +95,9 @@ Generative models table below.)
 - **Browser demos:** https://abhiyadavj2006-del.github.io/build-your-own-neural-network/demo/
   — draw a digit or a letter and watch a tiny CNN read it, click the XOR visualizer,
   generate GPT text, and generate GAN images, all in your browser.
-- **Trained GAN weights:** https://huggingface.co/Abhi-yadav1/gan-mnist
-  (the GAN demo fetches them from here at runtime).
+- **Trained GAN weights:** the GAN v6 demo weights ship in this repo
+  (`demo/gan_v6_weights.js`); earlier versions' weights are on
+  https://huggingface.co/Abhi-yadav1/gan-mnist.
 - **Clone and run it yourself:**
   ```bash
   git clone https://github.com/abhiyadavj2006-del/build-your-own-neural-network.git
@@ -233,6 +234,8 @@ measured results, independently re-verified from the saved weights
 | **GAN v2** (`src/gan_v2.py`, `benchmarks/run_gan_v2.py`) | Generator 100 → 256 → 784, Discriminator 784 → 256 → [minibatch features] → 1, **438,809 params**, Adam lr_g 3e-4 / lr_d 1e-4, g_steps 3, label smoothing 0.1, minibatch discrimination (8 kernels × dim 5), 6 epochs on the FULL 60,000 MNIST images (~3.4 h training, 33.9 ms/sample) | D loss **0.44**, G loss **1.73**, D(real) **0.982**, D(fake) **0.977** — **100% of generated images fool the discriminator** (but see the caveat: single-sample D-scoring makes the minibatch features degenerate, so this overstates fooling). Mean pairwise cosine similarity **0.654** (real digits 0.720; a first draw gave 0.694). CNN digit recognizer on 200 generated images: **largest class 8 at 74/200 (37%), mean confidence 0.655** — spread across all 10 classes but no recognizable digits. Verdict: **negative — no real digits; the run was stopped at epoch 6 of 12 because the discriminator was dominating (D loss 1.03 → 0.44 while G loss 0.82 → 1.73) and the samples are blobby noise**. Minibatch discrimination fixed the identical-output collapse (cosine 0.953 → 0.654) but did not produce digits. Batched + C-accelerated (33.9 ms/sample vs ~500 ms/sample for v1). Re-verified from the saved weights (`tools/verify_gan_v2.py`: D(real) exact). Sample images are saved as ASCII art in `examples/gan_v2_samples.txt`. The generator is unchanged from v1, so `demo/gan.js` still ports it; the discriminator's minibatch features mean the old demo cannot D-score v2 weights (see `docs/gan_v2_notes.md`). Load it in Python with `from nn import load; load("gan-v2")` — the registry never claims it draws real digits. |
 | **GAN v3** (`src/gan_v3.py`, `benchmarks/run_gan_v3.py`) | Conditional GAN (class label fed to generator + discriminator), same MLP sizes, 12 small experiments (5,000 images each, E1–E12: plain cGAN, + minibatch discrimination, AC-GAN with classifier head, deeper/wider generator 110→512→512→784) | Best CNN conditional accuracy **12.0% (chance = 10%)** — the discriminator never learned to use its label input (D(real, true label) = D(real, wrong label) = 0.989), the AC-GAN classifier head learned shapes (89–90% on real images) but the generator only learned to fool that weak head adversarially (proxy improved, independent CNN accuracy flat at 7–12%). **Verdict: negative — no full run, no real digits.** Samples are scattered bright dots, no strokes. Next lever (not tried): a convolutional generator, or a frozen pretrained recognizer as critic. See `benchmarks/gan_v3_experiments/README.md` (weights/checkpoints excluded from the repo — ~544 MB). |
 | **GAN v4 (DCGAN)** (`src/gan_v4.py`, `benchmarks/run_gan_v4.py`) | Convolutional generator (z(100) → Dense 1568 → 32×7×7 → upsample → Conv 32→16 → upsample → Conv 16→8 → Conv 8→1, tanh) + strided-conv discriminator (Conv 1→16 s2 → Conv 16→32 s2 → Dense 1), **170,594 params**, Adam beta1=0.5, lr 2e-4, label smoothing 0.1, im2col conv on the C matmul kernel (118 ms/sample) | Pilot (2,000 images, 3 epochs, 12 min): D loss **0.66**, G loss **0.70** — balanced throughout, the first GAN in this repo with NO discriminator dominance (v1 ended D 0.47/G 1.0; v2 D 0.44/G 1.73). D(real) **0.544**, D(fake) **0.491** — the discriminator barely separates real from fake. Mean pairwise cosine **0.622** (real 0.720). CNN digit recognizer on 200 fakes: **largest class 8 at 105/200 (53%), mean confidence 0.652** — blobs still read as 8. **Verdict so far: not digits yet, but real signal** — the samples are localized structured ink blobs, not the uniform static noise of v1. Full run (60,000 images, 10 epochs) **STOPPED at epoch 7 (Dec 2026)**: the mid-run evals showed the checkpoint discriminator was broken — epoch 4 it called 70% of reals real, epoch 7 it rejected 98% of real images — while the recorded losses stayed ~0.55/1.35. **Root cause: a stale `_WT` cache** — `BatchedDense` caches W transposed on first forward, `BatchedAdam.step` updates W in place, and the v4 training path never called `mark_dirty()` (v2/v3 do), so both dense layers' forwards were frozen at their initial weights for the whole run; only the conv layers learned, hence strokes, not digits. The grad checks never caught it (no Adam step between forward and backward). **Fixed in `src/gan_v4.py`** (`mark_dirty()` on both networks + calls after each Adam step) with a regression test (`tests/test_gan_v4_stale_cache.py`, negative control verified: 2/3 fail with the calls removed, 3/3 pass with them). A fixed pilot (2,000 images, 3 epochs) validates the fix: the eval-implied D loss **0.637** matches the recorded **0.638** exactly — the losses are honest now. A **fresh full run** follows the fix (the 7-epoch weights are contaminated, not resumed). The fresh full run (60,000 images, 10 epochs, Dec 2026) **COMPLETED**: D loss **0.6373**, G loss **0.9344** (per-epoch D [0.652, 0.588, 0.597, 0.620, 0.631, 0.636, 0.638, 0.638, 0.638, 0.637], G [0.845, 0.999, 1.013, 0.981, 0.954, 0.944, 0.938, 0.933, 0.936, 0.934]). Final eval on 200 fakes: D(real) **0.485**, D(fake) **0.428**, **24%** of fakes called real; CNN recognizer spreads across all 10 digits (mean top-1 confidence **0.803**); mean pairwise cosine fake **0.710** vs real 0.720. Honest verdict: **still no readable digits** — the samples are structured loop-like strokes, a couple vaguely 9/6-shaped, not clean digits. The losses are trustworthy this time: the eval-implied D loss ≈ 0.63 matches the recorded 0.637. Weights saved (`data/gan_v4_model.json`, not pushed); results `benchmarks/gan_v4_results.json`, samples `examples/gan_v4_samples.txt`. Mid-epoch checkpointing (Dec 2026, `data/gan_v4_checkpoint_mid.json`, every 50 batches ≈ 3 min — tightened from 250 on 8 Dec because VM restarts kept killing runs before the first save) resumes inside an epoch after a VM restart — bit-identical (resume-parity test `tests/test_gan_v4_mid_epoch_resume.py`; a driver-level kill/relaunch smoke test matches the uninterrupted run's losses exactly). See `benchmarks/gan_v4_runlog.md`. Samples: `examples/gan_v4_samples.txt`. Two real bugs were caught by gradient checks before training (generator backward had leaky/upsample in the wrong order; `forward_cache` fed conv3 the raw conv2 output instead of the activated one). |
+| **GAN v5 (DCGAN + critic CE)** (`src/gan_v5.py`) | v4 DCGAN made conditional (z(100) + one-hot(10)) + a frozen pretrained digit CNN as critic: generator loss BCE(fool D) + critic_weight × CE(critic(fake), target) | **Verdict: negative — the CE critic term is falsified.** Pilots (2,000 images, 3 epochs): critic_weight 1.0 and 0.25 both destabilised the generator (G loss 0.72 → 2.05, fool rate 0.00, conditional accuracy 11.5% / 10.5% vs 10% chance). Diagnosis variants isolated the cause: fixing D/G balance (lr_d 1e-4, the diagD balance point: D losses flat ~0.68, D(real)/D(fake) 0.505/0.495, fool rate 0.40) still left conditional accuracy at **9.0%, below chance** — cross-entropy asks one scalar question and the generator answers it with 8-like texture, whatever digit was asked for. Warm-starting from v4 weights collapsed to blank frames. The critic idea was right; the CE form of it was wrong. See `benchmarks/gan_v5_diagnosis_summary.md`. |
+| **GAN v6 (DCGAN + feature matching)** (`src/gan_v6.py`, `benchmarks/run_gan_v6.py`) | Same conditional DCGAN as v5 (**186,274 params**), CE critic term replaced by **per-class feature matching**: generator loss BCE(fool D) + 0.25 × MSE(64-dim hidden features of fake, mean hidden features of real images of the target digit) inside the same frozen digit CNN; lr_g 2e-4 / lr_d 1e-4, beta1 0.5, label smoothing 0.1, batch 32 | **First version that draws readable digits.** Pilot (2,000 images, 3 epochs): conditional accuracy **16.5%** — the first above-chance digit-identity signal in any version. Medium pilot (10,000 images, 5 epochs): **70.5% (141/200)**, first digit-like samples. **Full run (60,000 images, 10 epochs, ~23 h, checkpointed through 10 machine restarts with zero lost work): conditional accuracy 198/200 = 99.0%** on the frozen training critic (per-digit 95–100%; weakest 5 and 9; the previously weakest 1 went 0.20 → 1.00), feature-matching loss **0.973 → 0.444**, CNN recognizer histogram balanced across all 10 digits (14–24 each, mean confidence 0.947), mean pairwise cosine fake **0.673** vs real 0.720 (no mode collapse). **Honest caveats:** 99.0% is measured by the same critic whose features training optimised, so it overstates true accuracy — two independent classifiers that played no part in training score 1,000 fresh samples at **MLP 97.0% / CNN 96.2%** (`benchmarks/gan_v6_independent_eval.json`); samples are readable but **thicker and noisier than real MNIST, not clean MNIST** (20/20 readable by eye); and the discriminator **collapsed** (D(real) 0.455 / D(fake) 0.431 — it scores everything alike), so this is a feature-matching success, not an adversarial-realism one. Final D loss **0.669**, G loss **0.839**. The generator runs in the browser: `demo/gan.html` ships the real trained weights (`demo/gan_v6_weights.js`, exported by `tools/export_gan_v6_weights.py`) with a digit picker and the honest numbers on the page; JS vs Python pixels exact on fixed noise (`tests/test_demo_gan.py`). Results `benchmarks/gan_v6_full_results.json`, samples `examples/gan_v6_full_samples.txt`, summary `benchmarks/gan_v6_full_summary.md`. |
 
 The GPT also runs in the browser: `demo/gpt.html` ships the real
 trained weights (`demo/gpt_lrdecay_weights.js`, re-exported from the
@@ -352,12 +355,13 @@ were missing — now it is here, in 264 lines.
   mode flag, and full Transformer blocks. Corrupt files raise a clear
   error instead of loading silently.
 
-### Generative models (`src/gpt.py`, `src/gan.py`)
+### Generative models (`src/gpt.py`, `src/gan.py` … `src/gan_v6.py`)
 - **GPT** — character tokenizer, a 2-layer Transformer language
   model, training loop, and sampling (greedy / temperature).
   107,453 parameters, trained on Tiny Shakespeare.
-- **GAN** — vanilla generator/discriminator pair with BCE loss,
-  trained on MNIST.
+- **GAN** — six versions, vanilla MLP pair (v1) to conditional
+  DCGAN with per-class feature matching (v6, the first to draw
+  readable digits), trained on MNIST.
 
 ### Speed — stdlib-only tricks + an optional C tier
 - **`src/fastmath.py`** — flat `array('d')` matmul + im2col
@@ -454,7 +458,7 @@ This project goes further, in pure Python with no dependencies:
 | Model save / load | ❌ | ✅ JSON, bit-identical roundtrip |
 | Autograd engine | ❌ (except micrograd) | ✅ `Value` + `backward()`, max grad-check error 2.1e-10 |
 | GPT text generation | ❌ | ✅ 107k-param char GPT, train loss 1.63, val loss 1.72 (5,250 steps, LR decay, best 1.7238), browser demo — samples much better but still not coherent sentences |
-| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6; GAN v3 (conditional GAN, 12 experiments) also negative — best 12% vs 10% chance, no digits; GAN v4 (DCGAN) pilot balanced (D 0.66/G 0.70, no D dominance) with structured blobs but still no digits — full 60k run STOPPED at epoch 7 after a stale `_WT` cache bug was found (dense forwards frozen at init weights; recorded losses looked fine while the true discriminator was broken) — fixed + regression test, fixed pilot validates the fix; fresh full run COMPLETED 10/10 (Dec 2026): D 0.637/G 0.934, D near chance (real 0.485/fake 0.428), CNN spreads across all 10 digits (conf 0.803) — still no readable digits, samples are structured strokes; losses verified honest this time |
+| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6; GAN v3 (conditional GAN, 12 experiments) also negative — best 12% vs 10% chance, no digits; GAN v4 (DCGAN) pilot balanced (D 0.66/G 0.70, no D dominance) with structured blobs but still no digits — full 60k run STOPPED at epoch 7 after a stale `_WT` cache bug was found (dense forwards frozen at init weights; recorded losses looked fine while the true discriminator was broken) — fixed + regression test, fixed pilot validates the fix; fresh full run COMPLETED 10/10 (Dec 2026): D 0.637/G 0.934, D near chance (real 0.485/fake 0.428), CNN spreads across all 10 digits (conf 0.803) — still no readable digits, samples are structured strokes; losses verified honest this time; GAN v5 (conditional + frozen-critic cross-entropy) falsified in diagnosis — conditional accuracy 9.0%, below chance, everything collapses to 8-like texture; GAN v6 (per-class feature matching on the frozen critic's hidden features) is the first to draw readable digits — pilot 16.5% → medium 70.5% → full 60k/10-epoch run **99.0% (198/200)** on the training critic, **96–97%** on independent classifiers (1,000 fresh samples), samples readable but thicker/noisier than real MNIST, discriminator collapsed (D(real) 0.455 / D(fake) 0.431) — feature matching did the teaching; live in the browser demo with a digit picker |
 | More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
@@ -518,6 +522,10 @@ python3 benchmarks/run_gpt_lrdecay.py   # tiny GPT, LR-decay
 python3 benchmarks/run_gan_v3.py        # GAN v3 (conditional GAN),
                                         # 12 small experiments
                                         # (negative result)
+python3 benchmarks/run_gan_v6.py --train-n 60000 --epochs 10
+                                        # GAN v6 (feature matching),
+                                        # full run (~23 h, resumable;
+                                        # first readable digits)
 
 # Letters & words
 python3 benchmarks/run_emnist_letters.py # letter CNN, full EMNIST
@@ -587,14 +595,19 @@ Pages site for this repo) and:
   Samples are much better than after 300 steps — ~80% real words,
   speaker labels, working punctuation — but still no coherent
   sentences. The page says so.
-- **Vanilla GAN** (`demo/gan.html`) — the generator from `src/gan.py`,
-  generating 28&times;28 images live in your browser with its real
-  trained weights, fetched at runtime from
-  [Hugging Face](https://huggingface.co/Abhi-yadav1/gan-mnist) (the
-  9.4 MB weights file is not in this repo). The page states the honest
-  caveat: the generator is mode-collapsed and draws bright noise, not
-  digits — it fools the discriminator 85% of the time without learning
-  digit shapes.
+- **GAN v6** (`demo/gan.html`) — the conditional DCGAN from
+  `src/gan_v6.py`, drawing the digit you pick, live in your
+  browser with its real trained weights
+  (`demo/gan_v6_weights.js`, exported from
+  `data/gan_v6_full_model.json`). Trained on the full
+  60,000-image MNIST set with per-class feature matching.
+  The page states the honest numbers: readable digits, thicker
+  and noisier than real MNIST — 99.0% recognised by the training
+  critic, 96–97% by independent classifiers — and a collapsed
+  discriminator that scores everything ~0.45. (This page used to
+  run the v1 vanilla GAN: mode-collapsed bright noise that
+  fooled its discriminator 85% of the time without drawing a
+  single digit.)
 
 The JS was verified with Node: `node --check` passes on every JS file,
 the digit model's JS predictions match the Python model on the 20
@@ -640,6 +653,12 @@ build-your-own-neural-network/
 │   ├── gan_v4.py        # DCGAN v4: im2col conv generator +
 │   │                    # strided-conv discriminator (pilot:
 │   │                    # balanced, structured blobs, no digits yet)
+│   ├── gan_v5.py        # conditional DCGAN + frozen-critic CE
+│   │                    # (negative result: CE term falsified,
+│   │                    # 9.0% conditional, below chance)
+│   ├── gan_v6.py        # conditional DCGAN + per-class feature
+│   │                    # matching (first readable digits:
+│   │                    # 99.0% critic / 96-97% independent)
 │   ├── wordrec.py       # word recognition: column-gap segmentation
 │   │                    # + letter-CNN reading (experimental, 51.5%)
 │   ├── nn.py            # the easy API: MLP / CNN / Text / ImageGen /

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vanilla GAN — generate digits (from scratch)</title>
+<title>GAN v6 — generate digits (from scratch)</title>
 <style>
-  body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px;
+  body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px;
          margin: 2em auto; padding: 0 1em; color: #222; line-height: 1.5; }
   h1 { font-size: 1.5em; margin-bottom: 0.2em; }
   p { margin: 0.6em 0; }
@@ -14,11 +14,15 @@
            cursor: pointer; }
   button:hover { background: #eee; }
   button:disabled { opacity: 0.5; cursor: wait; }
+  .picker button { padding: 0.35em 0.7em; margin: 0 0.25em 0.4em 0;
+                   min-width: 2.4em; }
+  .picker button.selected { background: #222; color: #fff;
+                            border-color: #222; }
   #status { font-size: 0.95em; color: #444; }
   code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
-  .caveat { border: 1px solid #c0392b; border-left: 4px solid #c0392b;
-            background: #fdf2f2; padding: 0.6em 0.9em; border-radius: 6px; }
-  .grid { display: grid; grid-template-columns: repeat(4, 1fr);
+  .honest { border: 1px solid #b7791f; border-left: 4px solid #b7791f;
+            background: #fdf8ec; padding: 0.6em 0.9em; border-radius: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr);
           gap: 1em; margin: 1em 0; }
   .cell { text-align: center; }
   .cell canvas { width: 112px; height: 112px; image-rendering: pixelated;
@@ -27,75 +31,120 @@
   .cell .dscore { font-size: 0.85em; color: #555; }
   .legend { font-size: 0.9em; color: #555; }
   hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
-  #fallback { display: none; margin-top: 1em; }
 </style>
 </head>
 <body>
-<h1>Vanilla GAN — generate digits</h1>
-<p>A vanilla GAN (Goodfellow et al., 2014), trained from scratch in pure
-Python (no numpy, no torch) on 2,000 MNIST images — now generating live
-in your browser. The generator (100 &rarr; 256 LeakyReLU &rarr; 784 tanh)
-turns fresh random noise into a 28&times;28 image; the discriminator
-scores each one. Same weights, same maths as the Python model.</p>
+<h1>GAN v6 — generate digits</h1>
+<p>A conditional DCGAN, trained from scratch in pure Python (no
+numpy, no torch) on the <b>full 60,000-image MNIST</b> training set
+— now generating live in your browser. Pick a digit and the
+generator (random noise + the digit you asked for) draws ten fresh
+28&times;28 samples of it. Same weights, same maths as the Python
+model (<code>src/gan_v6.py</code>).</p>
 
-<p class="caveat"><b>Honest caveat — read this first:</b> this generator is
-<b>mode-collapsed</b>. It fools the discriminator 85% of the time, but
-what it draws is bright-noise texture, <b>not recognisable digits</b>
-(measured: mean pairwise cosine similarity of generated samples 0.912,
-vs 0.720 for real digits — the outputs are near-identical to each
-other). This page shows the generator's real outputs, exactly as they
-are. The next step for real digits is an architectural change, not
-more training.</p>
+<p>What made this version work, after five that did not: during
+training the generator was penalised by <b>per-class feature
+matching</b> — its samples had to match the average hidden-feature
+vector of real images of the target digit inside a frozen,
+pretrained digit CNN. That 64-dimensional target is what taught
+it digit identity.</p>
 
-<p id="status">Loading weights from Hugging Face (9.4 MB)…</p>
+<p class="honest"><b>Honest numbers — read this first:</b> the
+samples are <b>readable digits, but thicker and noisier than real
+MNIST</b> — not clean MNIST. Asked-for digit recognised:
+<b>198/200 = 99.0%</b> by the frozen CNN used in training (that
+number flatters it — the same network taught and examined), and
+<b>97.0% (MLP) / 96.2% (CNN)</b> on 1,000 fresh samples by two
+independent classifiers that played no part in training. The
+discriminator, meanwhile, <b>collapsed</b>: it scores real and
+generated images alike (P(real) &asymp; 0.45 for both), so the D
+score under each sample tells you almost nothing — the digit
+identity came from feature matching, not from fooling D. This
+page shows the generator's real outputs, exactly as they are.</p>
+
+<p id="status">Loading weights…</p>
+
+<p class="picker" id="picker" aria-label="Choose a digit"></p>
 
 <p>
-  <button id="go" type="button" disabled>Generate 8 new samples</button>
+  <button id="go" type="button" disabled>Generate 10 new samples</button>
 </p>
 
 <div class="grid" id="grid"></div>
 <p id="gen-note" class="legend"></p>
 
-<div id="fallback">
-  <p><b>Could not fetch the weights.</b> If you opened this page from
-  <code>file://</code>, your browser may block the cross-origin fetch.
-  You can load the weights yourself instead — pick
-  <code>data/gan_model.json</code> from a local copy of the repo:</p>
-  <input type="file" id="filepick" accept=".json,application/json">
-</div>
-
 <hr>
-<p class="legend">Model: Generator 100 &rarr; 256 (LeakyReLU 0.2) &rarr;
-784 (tanh), Discriminator 784 &rarr; 256 (LeakyReLU 0.2) &rarr; 1
-(sigmoid), <b>428,561 parameters</b>. Training: 12 epochs on 2,000
-MNIST images, g_steps 3, label smoothing 0.1, lr_g 3e-4 / lr_d 1e-4
-(~2 h 40 m). Final D loss <b>0.7329</b>, G loss <b>0.6973</b>
-(near equilibrium, ln 2 &asymp; 0.693); D(real) <b>0.816</b>, D(fake)
-<b>0.685</b> — <b>85% of generated images fool the discriminator</b>.
-Weights: <code>gan_model.json</code> on
-<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>
-(fetched at runtime — the 9.4 MB file is not in the GitHub repo).
-Pixel scale: generator output is in [&minus;1, 1] (tanh range), shown
-as 0&ndash;255 like the training data.</p>
+<p class="legend">Model: Generator z(100) + one-hot(10) &rarr; Dense
+1568 (LeakyReLU 0.2) &rarr; 32&times;7&times;7 &rarr; upsample
+&rarr; Conv 32&rarr;16 &rarr; upsample &rarr; Conv 16&rarr;8
+&rarr; Conv 8&rarr;1 (tanh); Discriminator Conv 1&rarr;16 s2
+&rarr; Conv 16&rarr;32 s2 &rarr; Dense 1568&rarr;1 (sigmoid),
+<b>186,274 parameters</b>. Training: 10 epochs on the full
+60,000 MNIST images, batch 32, Adam lr_g 2e-4 / lr_d 1e-4,
+beta1 0.5, label smoothing 0.1, feature-matching weight 0.25
+(~23 h in pure Python, checkpointed through 10 machine restarts
+with zero lost work). Feature-matching loss fell
+<b>0.973 &rarr; 0.444</b>; final D loss <b>0.669</b>, G loss
+<b>0.839</b>; D(real) <b>0.455</b>, D(fake) <b>0.431</b> — the
+discriminator never learned to separate them. Per-digit
+recognition (training critic): every digit 95–100%, weakest 5
+and 9. Weights ship with this page
+(<code>demo/gan_v6_weights.js</code>, exported from
+<code>data/gan_v6_full_model.json</code>); the earlier GAN
+versions' weights are on
+<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>.
+Pixel scale: generator output is in [&minus;1, 1] (tanh range),
+shown as 0&ndash;255 like the training data.</p>
+
+<p class="legend">History: this page used to run the v1 vanilla
+GAN, whose generator was mode-collapsed bright noise — it fooled
+its discriminator 85% of the time without drawing a single
+recognisable digit. v2 fixed the collapse but still drew no
+digits; v3 (conditional) stayed at chance; v4 (DCGAN) drew
+structured strokes; v5's critic cross-entropy term was falsified
+in diagnosis. v6's feature matching is the first mechanism that
+produced readable digits. Full numbers for every version are in
+the repository README.</p>
 
 <p><a href="index.html">&larr; Back to the main demo</a> &middot;
-<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Weights on Hugging Face &rarr;</a> &middot;
+<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Earlier weights on Hugging Face &rarr;</a> &middot;
 <a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository &rarr;</a></p>
 
-<script src="gan.js"></script>
+<script src="gan_v6_weights.js"></script>
+<script src="gan.js?v=2"></script>
 <script>
 (function () {
   "use strict";
-  var WEIGHTS_URL =
-    "https://huggingface.co/Abhi-yadav1/gan-mnist/resolve/main/gan_model.json";
   var status = document.getElementById("status");
   var go = document.getElementById("go");
   var grid = document.getElementById("grid");
   var genNote = document.getElementById("gen-note");
-  var fallback = document.getElementById("fallback");
-  var filepick = document.getElementById("filepick");
+  var picker = document.getElementById("picker");
   var model = null;
-  var N_SAMPLES = 8;
+  var N_SAMPLES = 10;
+  var selected = "all"; // "all" = one of each digit, else 0..9
+
+  function buildPicker() {
+    var labels = ["All digits", "0", "1", "2", "3", "4",
+                  "5", "6", "7", "8", "9"];
+    labels.forEach(function (label, i) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = label;
+      btn.dataset.value = i === 0 ? "all" : String(i - 1);
+      if (btn.dataset.value === selected) btn.className = "selected";
+      btn.addEventListener("click", function () {
+        selected = btn.dataset.value;
+        var kids = picker.children;
+        for (var k = 0; k < kids.length; k++) {
+          kids[k].className =
+            kids[k].dataset.value === selected ? "selected" : "";
+        }
+        if (model) drawSamples();
+      });
+      picker.appendChild(btn);
+    });
+  }
 
   function buildGrid() {
     grid.innerHTML = "";
@@ -116,8 +165,9 @@ as 0&ndash;255 like the training data.</p>
     var cells = grid.children;
     var t0 = performance.now();
     for (var i = 0; i < N_SAMPLES; i++) {
+      var digit = selected === "all" ? i : Number(selected);
       var z = GANJS.sampleNoise(model.latentDim);
-      var img = GANJS.generate(model, z);
+      var img = GANJS.generate(model, z, digit);
       var p = GANJS.discriminate(model, img);
       var px = GANJS.toPixels(img);
       var cv = cells[i].querySelector("canvas");
@@ -131,12 +181,14 @@ as 0&ndash;255 like the training data.</p>
       }
       ctx.putImageData(im, 0, 0);
       cells[i].querySelector(".dscore").textContent =
-        "D says P(real) = " + p.toFixed(2);
+        "asked for " + digit + " · D P(real) = " + p.toFixed(2);
     }
     var secs = ((performance.now() - t0) / 1000).toFixed(2);
-    genNote.textContent = "8 fresh samples in " + secs + "s. These are " +
-      "the generator's actual outputs — bright noise textures, not " +
-      "digits. The D score shows how often the discriminator is fooled.";
+    genNote.textContent = "10 fresh samples in " + secs + "s. These " +
+      "are the generator's actual outputs — readable digits, " +
+      "thicker and noisier than real MNIST. The D score hovers " +
+      "near 0.45 whatever it is shown: the discriminator collapsed " +
+      "in training, and feature matching did the teaching.";
   }
 
   function ready() {
@@ -147,46 +199,13 @@ as 0&ndash;255 like the training data.</p>
     drawSamples();
   }
 
-  function loadFailed(err) {
-    status.textContent = "Could not fetch the weights from Hugging " +
-      "Face: " + err.message;
-    fallback.style.display = "block";
+  buildPicker();
+  try {
+    model = GANJS.loadWeights(GAN_V6_WEIGHTS);
+    ready();
+  } catch (e) {
+    status.textContent = "Could not load the weights: " + e.message;
   }
-
-  function loadFromData(data) {
-    try {
-      model = GANJS.loadWeights(data);
-      ready();
-    } catch (e) {
-      loadFailed(e);
-    }
-  }
-
-  fetch(WEIGHTS_URL)
-    .then(function (resp) {
-      if (!resp.ok) {
-        throw new Error("HTTP " + resp.status + " " + resp.statusText);
-      }
-      return resp.json();
-    })
-    .then(loadFromData)
-    .catch(loadFailed);
-
-  filepick.addEventListener("change", function () {
-    var f = filepick.files[0];
-    if (!f) return;
-    status.textContent = "Loading weights from " + f.name + "…";
-    var reader = new FileReader();
-    reader.onload = function () {
-      try {
-        loadFromData(JSON.parse(reader.result));
-      } catch (e) {
-        loadFailed(e);
-      }
-    };
-    reader.onerror = function () { loadFailed(new Error("could not read file")); };
-    reader.readAsText(f);
-  });
 
   go.addEventListener("click", function () {
     if (!model) return;
