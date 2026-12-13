@@ -68,11 +68,13 @@ Design notes
   accepts one sample or a batch and returns one answer or a list.
 * Shipped weights live in data/ and are loaded through the registry
   (``load()`` / ``list_models()``). The registry only lists weights
-  that actually exist in the repo; a model still being trained is
-  listed as ``pending`` so new ones plug in later without changing
-  any caller's code -- ``load("name")`` raises a clear error until
-  the weights land, instead of pretending. All 12 entries are
-  ready today (2026-12-04).
+  that actually exist in the repo -- with one disclosed exception,
+  ``gpt-longrun``, whose raw JSON is kept local while the browser
+  demo ships its weights as JS (its registry entry says so); a model
+  still being trained is listed as ``pending`` so new ones plug in
+  later without changing any caller's code -- ``load("name")``
+  raises a clear error until the weights land, instead of
+  pretending.
 
 Run:  python3 quickstart.py            # from the repository root
 Test: python3 tests/run_tests.py       (or python3 tests/test_nn_api.py)
@@ -1507,10 +1509,29 @@ MODEL_REGISTRY = {
         "kind": "text",
         "path": "data/gpt_model_lrdecay.json",
         "what": "Tiny GPT continued with cosine LR decay (5,250 "
-                "steps) -- same API as load('gpt'), best text yet",
+                "steps) -- same API as load('gpt')",
         "measured": "val loss 1.72 (best 1.7238), 5,250 steps; text "
                 "improved (~80% real words) but still not "
                 "mostly-coherent -- no followable sentence",
+        "status": "ready",
+    },
+    "gpt-longrun": {
+        "kind": "text",
+        "path": "data/gpt_model_longrun_best.json",
+        "what": "Tiny GPT trained fresh on the FULL Tiny Shakespeare "
+                "corpus for 15,000 total steps (best-val weights at "
+                "step 14,250) -- same API as load('gpt'), lowest val "
+                "loss yet; the browser demo ships these weights as "
+                "demo/gpt_longrun_weights.js",
+        "measured": "val loss 1.6178 at step 14,250 (vs 1.7238 for "
+                "gpt-lrdecay); real-word fraction 77.6% at the "
+                "best-val point vs 83.5% for gpt-lrdecay (small "
+                "samples, +-4-5pp noise); text still garbled, no "
+                "coherent sentence. NOTE: the raw weights JSON is "
+                "kept local (not in this repo) -- load('gpt-longrun') "
+                "works where data/gpt_model_longrun_best.json "
+                "exists; in a fresh clone use the demo weights or "
+                "retrain with benchmarks/run_gpt_longrun.py",
         "status": "ready",
     },
     "gan-v2": {

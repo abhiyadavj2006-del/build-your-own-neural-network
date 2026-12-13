@@ -19,6 +19,12 @@ GPT_CHARS exactly -- the script asserts that when a reference file is
 given as the third argument.
 
 Does NOT back up the destination -- the caller must back it up first.
+
+Optional env GPT_EXPORT_HEADER: extra header comment lines (one per
+line, without the leading "// ") inserted after the first line, for
+exports whose training run differs from the default results file
+(e.g. the long-run weights). When set, the default "see
+benchmarks/gpt_results.json" line is replaced by these lines.
 """
 import json
 import os
@@ -65,12 +71,22 @@ def main():
     weights_out = dict(weights)
     weights_out["num_parameters"] = n_params
 
-    header = (
-        "// gpt_weights.js -- trained Tiny Shakespeare GPT weights.\n"
-        f"// Exported from {src} (see benchmarks/gpt_results.json "
-        "for the training run).\n"
-        f"// {n_params} parameters, vocab {cfg['vocab_size']}.\n"
-    )
+    extra_header = os.environ.get("GPT_EXPORT_HEADER", "").strip()
+    if extra_header:
+        header = (
+            f"// {os.path.basename(dst)} -- trained Tiny Shakespeare "
+            "GPT weights.\n"
+            + "".join(f"// {line}\n"
+                      for line in extra_header.splitlines())
+            + f"// {n_params} parameters, vocab {cfg['vocab_size']}.\n"
+        )
+    else:
+        header = (
+            "// gpt_weights.js -- trained Tiny Shakespeare GPT weights.\n"
+            f"// Exported from {src} (see benchmarks/gpt_results.json "
+            "for the training run).\n"
+            f"// {n_params} parameters, vocab {cfg['vocab_size']}.\n"
+        )
     body = (
         "const GPT_WEIGHTS = " + json.dumps(weights_out) + ";\n"
         + "const GPT_CHARS = " + json.dumps(chars) + ";\n"

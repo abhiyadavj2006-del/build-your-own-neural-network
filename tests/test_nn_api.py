@@ -241,10 +241,11 @@ class TestRegistry(unittest.TestCase):
         names = [r["name"] for r in rows]
         for ready in ("mnist", "mnist-cnn", "digit-cnn", "fashion",
                       "fashion-cnn", "cifar10", "gpt", "gan", "letters",
-                      "words", "gpt-long", "gpt-lrdecay", "gan-v2"):
+                      "words", "gpt-long", "gpt-lrdecay", "gpt-longrun",
+                      "gan-v2"):
             self.assertIn(ready, names)
         ready_rows = [r for r in rows if r["status"] == "ready"]
-        self.assertEqual(len(ready_rows), 13)
+        self.assertEqual(len(ready_rows), 14)
         pending_rows = [r for r in rows if r["status"] == "pending"]
         self.assertEqual(pending_rows, [])
 
@@ -303,6 +304,28 @@ class TestRegistry(unittest.TestCase):
         val = evaluate(t.model, val_ids, 8, t.model.block_size,
                        seed=43)
         self.assertAlmostEqual(val, 1.7238, delta=0.01)
+
+    @unittest.skipUnless(
+        os.path.exists(os.path.join(
+            ROOT, "data", "gpt_model_longrun_best.json")),
+        "gpt-longrun raw weights JSON is kept local, not in the repo "
+        "(the demo ships demo/gpt_longrun_weights.js instead)")
+    def test_load_gpt_longrun_is_the_longrun_model(self):
+        # 15,000 total steps on the full corpus, best-val weights at
+        # step 14,250: val loss is the recorded 1.6178, not the
+        # LR-decay model's 1.7238 (recomputed from the weights here
+        # on the same 8 val batches, seed 43).
+        from gpt import CharTokenizer, evaluate, load_corpus  # noqa: E402
+        t = load("gpt-longrun")
+        self.assertIsInstance(t, Text)
+        text = load_corpus(os.path.join(ROOT, "data",
+                                        "tiny_shakespeare.txt"))
+        tok = CharTokenizer.from_text(text)
+        data = tok.encode(text)
+        val_ids = data[int(0.9 * len(data)):]
+        val = evaluate(t.model, val_ids, 8, t.model.block_size,
+                       seed=43)
+        self.assertAlmostEqual(val, 1.6178, delta=0.01)
 
     def test_load_gan_v2_generates_but_draws_no_digits(self):
         # The v2 generator loads through the v2 reader (the v1
