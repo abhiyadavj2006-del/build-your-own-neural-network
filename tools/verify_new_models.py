@@ -27,20 +27,25 @@ mismatch is reported as FAIL. Train-set counts are NOT re-scored
 here (re-scoring 50k-60k train images would take hours on this box);
 only the full test sets and the GPT val loss are re-verified.
 
-Also verifies the live demo export:
+Also verifies the shipped 300-step demo export (fallback; the demo
+page's primary model is demo/gpt_longrun_weights.js, which this
+script does NOT check):
   * demo/gpt_weights.js (parsed in Node by tools/verify_gpt_js.js,
     or here in Python by JSON extraction) must carry exactly the
     data/gpt_model_300.json weights, plus GPT_CHARS, num_parameters
     and the window wrapper the demo page needs.
-  * demo/gpt_weights.js.bak30 must carry the old
+  * demo/gpt_weights.js.bak30, IF PRESENT, must carry the old
     data/gpt_model.json weights (note: the .bak30 export rounded
     floats to 6 decimals, so its max abs diff is expected to be
-    <= 5e-7, not 0 -- reported exactly, not smoothed over).
+    <= 5e-7, not 0 -- reported exactly, not smoothed over). It is a
+    local backup only (gitignored, moved outside the repo
+    2026-12-21), so in a fresh clone it is absent and this check
+    prints SKIP instead of failing.
 
 Usage:
     python3 tools/verify_new_models.py [--only fashion-mlp|fashion-cnn|cifar|gpt|gpt-js]
     # run each section sequentially, one at a time, with nohup + a log:
-    nohup python3 tools/verify_new_models.py --only fashion-mlp > /tmp/verify_fashion_mlp.log 2>&1 &
+    nohup python3 tools/verify_new_models.py --only fashion-mlp > <tempdir>/verify_fashion_mlp.log 2>&1 &
 """
 
 import argparse
@@ -115,7 +120,7 @@ def extract_js_weights(path):
         const GPT_CHARS = [...];
         if (typeof window !== 'undefined') { ... }
     """
-    raw = open(path).read()
+    raw = open(path, encoding="utf-8").read()
     marker = "const GPT_WEIGHTS = "
     start = raw.index(marker) + len(marker)
     weights, end = json.JSONDecoder().raw_decode(raw[start:])
@@ -168,9 +173,9 @@ def confusion_matrix(net, X, y, n_classes=10):
 def verify_fashion_mlp():
     print("\n[Fashion MLP] data/fashion_mlp_model.json", flush=True)
     results = json.load(open(os.path.join(
-        ROOT, "benchmarks", "fashion_results.json")))["mlp"]
+        ROOT, "benchmarks", "fashion_results.json"), encoding="utf-8"))["mlp"]
     model = json.load(open(os.path.join(
-        ROOT, "data", "fashion_mlp_model.json")))
+        ROOT, "data", "fashion_mlp_model.json"), encoding="utf-8"))
     t0 = time.time()
     x_train, y_train, x_test, y_test = load_fashion()
     print(f"  loaded Fashion-MNIST: {len(x_train)} train / "
@@ -204,9 +209,9 @@ def verify_fashion_mlp():
 def verify_fashion_cnn():
     print("\n[Fashion CNN] data/fashion_cnn_model.json", flush=True)
     results = json.load(open(os.path.join(
-        ROOT, "benchmarks", "fashion_results.json")))["cnn"]
+        ROOT, "benchmarks", "fashion_results.json"), encoding="utf-8"))["cnn"]
     model = json.load(open(os.path.join(
-        ROOT, "data", "fashion_cnn_model.json")))
+        ROOT, "data", "fashion_cnn_model.json"), encoding="utf-8"))
     t0 = time.time()
     x_train, y_train, x_test, y_test = load_fashion()
     print(f"  loaded Fashion-MNIST: {len(x_train)} train / "
@@ -240,9 +245,9 @@ def verify_fashion_cnn():
 def verify_cifar():
     print("\n[CIFAR-10 CNN] data/cifar10_model.json", flush=True)
     results = json.load(open(os.path.join(
-        ROOT, "benchmarks", "cifar10_results.json")))
+        ROOT, "benchmarks", "cifar10_results.json"), encoding="utf-8"))
     model = json.load(open(os.path.join(
-        ROOT, "data", "cifar10_model.json")))
+        ROOT, "data", "cifar10_model.json"), encoding="utf-8"))
     t0 = time.time()
     x_train, y_train, x_test, y_test, names = load_cifar10_compact()
     print(f"  loaded CIFAR-10 (compact float32 store): "
@@ -286,7 +291,7 @@ def verify_cifar():
 def verify_gpt():
     print("\n[GPT 300-step] data/gpt_model_300.json", flush=True)
     run = json.load(open(os.path.join(
-        ROOT, "benchmarks", "gpt_300_run.json")))
+        ROOT, "benchmarks", "gpt_300_run.json"), encoding="utf-8"))
     claimed = run["val_loss_final"]
     text = load_corpus(os.path.join(ROOT, "data", "tiny_shakespeare.txt"))
     tok = CharTokenizer.from_text(text)
@@ -325,7 +330,7 @@ def verify_gpt_js():
     js_weights, js_chars, raw = extract_js_weights(
         os.path.join(ROOT, "demo", "gpt_weights.js"))
     saved300 = json.load(open(os.path.join(
-        ROOT, "data", "gpt_model_300.json")))
+        ROOT, "data", "gpt_model_300.json"), encoding="utf-8"))
     n_params = js_weights.pop("num_parameters", None)
     print(f"  demo/gpt_weights.js: num_parameters={n_params} "
           f"(expected 107453)", flush=True)
@@ -349,29 +354,36 @@ def verify_gpt_js():
     print("  live JS weights: PASS (exact match)"
           if diff == 0.0 else "  live JS weights: FAIL", flush=True)
 
-    # (b) backup file vs the old 30-step weights
-    bak_weights, bak_chars, bak_raw = extract_js_weights(
-        os.path.join(ROOT, "demo", "gpt_weights.js.bak30"))
-    saved30 = json.load(open(os.path.join(
-        ROOT, "data", "gpt_model.json")))
-    bak_n = bak_weights.pop("num_parameters", None)
-    print(f"  demo/gpt_weights.js.bak30: num_parameters={bak_n}, "
-          f"GPT_CHARS matches: {bak_chars == chars}", flush=True)
-    if bak_n != 107453 or bak_chars != chars:
-        ok = False
-    diff30, where30 = max_abs_diff(bak_weights, saved30)
-    print(f"  max abs diff vs data/gpt_model.json: {diff30:.3e} "
-          f"(at {where30})", flush=True)
-    print("  NOTE: the .bak30 export rounded floats to 6 decimals, so a "
-          f"diff up to 5e-7 is the expected rounding, not a mismatch.",
-          flush=True)
-    if diff30 > 5e-7:
-        ok = False
-        print("  backup JS weights: FAIL (diff exceeds 6-decimal rounding)",
-              flush=True)
+    # (b) backup file vs the old 30-step weights -- local backup only
+    # (gitignored, moved outside the repo 21 Dec 2026; absent in a
+    # fresh clone, so skip instead of crashing there).
+    bak_path = os.path.join(ROOT, "demo", "gpt_weights.js.bak30")
+    if not os.path.exists(bak_path):
+        print("  demo/gpt_weights.js.bak30: SKIP (local backup not "
+              "in repo / fresh clone)", flush=True)
     else:
-        print("  backup JS weights: PASS (within 6-decimal rounding)",
+        bak_weights, bak_chars, bak_raw = extract_js_weights(
+            os.path.join(ROOT, "demo", "gpt_weights.js.bak30"))
+        saved30 = json.load(open(os.path.join(
+            ROOT, "data", "gpt_model.json"), encoding="utf-8"))
+        bak_n = bak_weights.pop("num_parameters", None)
+        print(f"  demo/gpt_weights.js.bak30: num_parameters={bak_n}, "
+              f"GPT_CHARS matches: {bak_chars == chars}", flush=True)
+        if bak_n != 107453 or bak_chars != chars:
+            ok = False
+        diff30, where30 = max_abs_diff(bak_weights, saved30)
+        print(f"  max abs diff vs data/gpt_model.json: {diff30:.3e} "
+              f"(at {where30})", flush=True)
+        print("  NOTE: the .bak30 export rounded floats to 6 decimals, so a "
+              f"diff up to 5e-7 is the expected rounding, not a mismatch.",
               flush=True)
+        if diff30 > 5e-7:
+            ok = False
+            print("  backup JS weights: FAIL (diff exceeds 6-decimal rounding)",
+                  flush=True)
+        else:
+            print("  backup JS weights: PASS (within 6-decimal rounding)",
+                  flush=True)
     print("  GPT JS checks: PASS" if ok else "  GPT JS checks: FAIL",
           flush=True)
     return ok

@@ -6,11 +6,15 @@ pre-trained model registry, and the dataset loaders.
 
 Fast on purpose: no full training runs. The CNN test trains 1 epoch
 on 8 images, the GPT test trains 2 steps on one sentence, the GAN
-test never trains at all (it generates from the shipped weights).
+test never trains at all (it generates from the local/HF-only
+gan weights, skipping visibly when data/gan_model.json is absent
+-- those weights are NOT shipped in the repo).
 The numbers the shipped models must hit are the measured ones from
 benchmarks/*.json, with thresholds set below them.
 
-Pure standard library only. Run: python3 tests/test_nn_api.py
+Pure standard library only, except one CIFAR test that imports numpy
+when available and skips when numpy is not installed.
+Run: python3 tests/test_nn_api.py
 (or: python3 tests/run_tests.py)
 """
 
@@ -24,8 +28,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from nn import (CNN, MLP, Text, ImageGen, Words, list_models, load,  # noqa: E402
-                load_cifar10, load_fashion, load_mnist, show_image)
+from nn import (CNN, MLP, Text, ImageGen, ImageGenV6, Words,  # noqa: E402
+                list_models, load, load_cifar10, load_fashion,
+                load_mnist, show_image)
 from nn import MODEL_REGISTRY  # noqa: E402
 
 XOR_X = [[0.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0]]
@@ -229,6 +234,9 @@ class TestImageGen(unittest.TestCase):
         self.assertAlmostEqual(g2.discriminate(img),
                                g.discriminate(img), places=9)
 
+    @unittest.skipUnless(
+        os.path.exists(os.path.join(ROOT, "data", "gan_model.json")),
+        "data/gan_model.json is gitignored/local-only (HF-hosted)")
     def test_load_shipped_gan(self):
         g = ImageGen.load(os.path.join(ROOT, "data", "gan_model.json"))
         img = g.generate(n=1, seed=1)[0]
@@ -242,23 +250,67 @@ class TestRegistry(unittest.TestCase):
         for ready in ("mnist", "mnist-cnn", "digit-cnn", "fashion",
                       "fashion-cnn", "cifar10", "gpt", "gan", "letters",
                       "words", "gpt-long", "gpt-lrdecay", "gpt-longrun",
-                      "gan-v2"):
+                      "gan-v2", "gan-v6"):
             self.assertIn(ready, names)
         ready_rows = [r for r in rows if r["status"] == "ready"]
-        self.assertEqual(len(ready_rows), 14)
+        self.assertEqual(len(ready_rows), 15)
         pending_rows = [r for r in rows if r["status"] == "pending"]
         self.assertEqual(pending_rows, [])
 
     def test_load_ready_models(self):
+        # All 15 registry entries are load-checked here. Only
+        # "gan" (v1) is conditional: its weights
+        # (data/gan_model.json) are gitignored/local-only
+        # (HF-hosted), so in a fresh clone that one entry is
+        # skipped -- visibly, as a subTest -- while every other
+        # ready model below is still load-checked. When the file
+        # is present all 15 entries are checked; the whole test
+        # never skips. ("gpt-longrun"/"gan-v6" load from the
+        # in-repo demo JS weights, so no local raw JSON is
+        # needed. "gan-v2"'s weights + src/gan_v2.py -- also a
+        # "gan-v6" need -- ship in this repo, so a fresh clone
+        # load-checks 14 of 15 entries and skips only "gan".)
+        checked = []
         self.assertIsInstance(load("mnist"), MLP)
+        checked.append("mnist")
         self.assertIsInstance(load("mnist-cnn"), CNN)
+        checked.append("mnist-cnn")
+        self.assertIsInstance(load("digit-cnn"), CNN)
+        checked.append("digit-cnn")
+        self.assertIsInstance(load("fashion"), MLP)
+        checked.append("fashion")
+        self.assertIsInstance(load("fashion-cnn"), CNN)
+        checked.append("fashion-cnn")
+        self.assertIsInstance(load("cifar10"), CNN)
+        checked.append("cifar10")
         self.assertIsInstance(load("letters"), CNN)
+        checked.append("letters")
         self.assertIsInstance(load("gpt"), Text)
-        self.assertIsInstance(load("gan"), ImageGen)
+        checked.append("gpt")
+        with self.subTest(model="gan"):
+            if not os.path.exists(os.path.join(
+                    ROOT, "data", "gan_model.json")):
+                self.skipTest(
+                    "data/gan_model.json is gitignored/local-only "
+                    "(HF-hosted); 'gan' (v1) not checked, other "
+                    "ready models still are")
+            self.assertIsInstance(load("gan"), ImageGen)
+            checked.append("gan")
         self.assertIsInstance(load("gpt-long"), Text)
+        checked.append("gpt-long")
         self.assertIsInstance(load("gpt-lrdecay"), Text)
+        checked.append("gpt-lrdecay")
+        self.assertIsInstance(load("gpt-longrun"), Text)
+        checked.append("gpt-longrun")
         self.assertIsInstance(load("gan-v2"), ImageGen)
+        checked.append("gan-v2")
+        self.assertIsInstance(load("gan-v6"), ImageGenV6)
+        checked.append("gan-v6")
         self.assertIsInstance(load("words"), Words)
+        checked.append("words")
+        print(f"\n  test_load_ready_models checked "
+              f"{len(checked)}/15 ready models: "
+              f"{', '.join(checked)}")
 
     def test_load_letters_predicts_letter(self):
         m = load("letters")
@@ -307,9 +359,9 @@ class TestRegistry(unittest.TestCase):
 
     @unittest.skipUnless(
         os.path.exists(os.path.join(
-            ROOT, "data", "gpt_model_longrun_best.json")),
-        "gpt-longrun raw weights JSON is kept local, not in the repo "
-        "(the demo ships demo/gpt_longrun_weights.js instead)")
+            ROOT, "demo", "gpt_longrun_weights.js")),
+        "gpt-longrun weights ship in-repo as "
+        "demo/gpt_longrun_weights.js (raw JSON kept local)")
     def test_load_gpt_longrun_is_the_longrun_model(self):
         # 15,000 total steps on the full corpus, best-val weights at
         # step 14,250: val loss is the recorded 1.6178, not the
@@ -352,7 +404,10 @@ class TestRegistry(unittest.TestCase):
     @unittest.skipUnless(
         os.path.exists(os.path.join(
             ROOT, "data", "emnist",
-            "emnist-letters-test-images-idx3-ubyte.gz")),
+            "emnist-letters-test-images-idx3-ubyte.gz"))
+        and os.path.exists(os.path.join(
+            ROOT, "data", "emnist",
+            "emnist-letters-test-labels-idx1-ubyte.gz")),
         "EMNIST test files not present (data/emnist/, gitignored)")
     def test_load_words_reads_a_word_end_to_end(self):
         # One real synthetic word ("AND", seed 7) through the
@@ -378,7 +433,7 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(len(letters), 3)
 
     def test_load_pending_raises_not_pretends(self):
-        # No entry is pending today (all 12 ready), but the
+        # No entry is pending today (all 15 ready), but the
         # mechanism must still refuse instead of pretending: flip
         # one entry to pending, check load() raises, restore it.
         entry = MODEL_REGISTRY["gan-v2"]

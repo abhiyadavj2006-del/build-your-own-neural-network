@@ -4,12 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tiny Shakespeare GPT — from scratch</title>
+<meta name="description" content="A character-level GPT trained from scratch in pure Python on the full Tiny Shakespeare corpus, generating text live in your browser. Honest status: the text is still garbled — no coherent sentences yet.">
+<link rel="canonical" href="https://abhiyadav.cv/demo/gpt.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tiny Shakespeare GPT — from scratch">
+<meta property="og:description" content="A character-level GPT trained from scratch in pure Python on the full Tiny Shakespeare corpus, generating text live in your browser. Honest status: the text is still garbled — no coherent sentences yet.">
+<meta property="og:url" content="https://abhiyadav.cv/demo/gpt.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23222'/%3E%3Cpath d='M18 20L32 32L46 32M18 44L32 32' stroke='%23999' stroke-width='3'/%3E%3Ccircle cx='18' cy='20' r='6' fill='%232980b9'/%3E%3Ccircle cx='18' cy='44' r='6' fill='%23c75000'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23fff'/%3E%3Ccircle cx='46' cy='32' r='6' fill='%232980b9'/%3E%3C/svg%3E">
 <style>
   :root { color-scheme: light dark; }
   body { font-family: Georgia, 'Times New Roman', serif; max-width: 720px;
          margin: 2em auto; padding: 0 1em; line-height: 1.5; }
   h1 { font-size: 1.6em; margin-bottom: 0.2em; }
-  .sub { color: #888; margin-top: 0; }
+  .sub { color: #595959; margin-top: 0; }
   label { display: block; margin: 0.7em 0 0.2em; font-weight: bold; }
   textarea, input[type=number] { width: 100%; box-sizing: border-box;
     font-family: ui-monospace, Menlo, monospace; font-size: 1em;
@@ -17,23 +25,38 @@
   .row { display: flex; gap: 1em; }
   .row > div { flex: 1; }
   button { margin-top: 1em; padding: 0.6em 1.4em; font-size: 1em;
-           cursor: pointer; }
+           cursor: pointer; min-height: 44px; box-sizing: border-box; }
   button:disabled { opacity: 0.5; cursor: wait; }
+  :focus-visible { outline: 3px solid #2980b9; outline-offset: 2px; }
   #out { white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace;
          border: 1px solid #888; padding: 1em; min-height: 12em;
          margin-top: 1em; }
-  #status { color: #888; }
-  code { font-size: 0.9em; }
+  #status { color: #595959; }
+  code { font-size: 0.9em; overflow-wrap: anywhere; }
+  @media (max-width: 560px) {
+    .row { flex-wrap: wrap; }
+    .row > div { flex: 1 1 8em; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .sub, #status { color: #aaaaaa; }
+  }
+  .skip-link { position: absolute; top: 0; left: 0; z-index: 10;
+               padding: 0.5em 1em; background: #222; color: #fff;
+               transform: translateY(-110%); }
+  .skip-link:focus { transform: none; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header>
 <h1>Tiny Shakespeare GPT</h1>
 <p class="sub">A character-level GPT trained from scratch in pure Python
-(no numpy, no torch) on the full Tiny Shakespeare corpus — now running
+(no NumPy, no PyTorch) on the full Tiny Shakespeare corpus — now running
 entirely in your browser. The same weights, the same maths:
 embedding + 2 causal transformer blocks + language-model head.</p>
-
-<p id="status">Loading weights…</p>
+</header>
+<main id="main" tabindex="-1">
+<p id="status" aria-live="polite">Loading weights…</p>
 
 <label for="prompt">Prompt</label>
 <textarea id="prompt" rows="2">First Citizen:
@@ -42,44 +65,63 @@ embedding + 2 causal transformer blocks + language-model head.</p>
 <div class="row">
   <div>
     <label for="nchars">Characters to generate</label>
-    <input type="number" id="nchars" value="200" min="1" max="1000">
+    <input type="number" id="nchars" value="200" min="1" max="1000" inputmode="numeric">
   </div>
   <div>
     <label for="temp">Temperature (0 = greedy)</label>
-    <input type="number" id="temp" value="0.8" min="0" max="2" step="0.1">
+    <input type="number" id="temp" value="0.6" min="0" max="2" step="0.1" inputmode="decimal">
   </div>
   <div>
     <label for="topk">Top-k (0 = off)</label>
-    <input type="number" id="topk" value="40" min="0" max="61" step="1">
+    <input type="number" id="topk" value="40" min="0" max="61" step="1" inputmode="numeric">
   </div>
 </div>
 
-<button id="go" disabled>Generate</button>
-<button id="greedy">Greedy sample</button>
+<button id="go" type="button" disabled>Generate</button>
+<button id="greedy" type="button" disabled>Greedy sample</button>
 
-<pre id="out"></pre>
+<pre id="out" role="region" aria-label="Generated text output"></pre>
 
 <p class="sub">Model: <span id="info"></span><br>
-Weights: <code>gpt_longrun_weights.js</code> (exported from the trained
-Python model, <code>data/gpt_model_longrun_best.json</code> — fresh model
+Primary weights: <code>gpt_longrun_weights.js</code> (exported from the trained
+Python model, <code>data/gpt_model_longrun_best.json</code> — a local
+file, not in a fresh clone; this page loads the JS weights named
+above. Fresh model
 on the full Tiny Shakespeare corpus, 15,000 total steps; these are the
-best-val weights at step 14,250, val loss 1.62, down from 1.72 for the
-previous 5,250-step excerpt model). Honest status: real-word fraction
-77.6% at this point vs 83.5% for the old model (small samples), and the
-text is still garbled — no coherent sentences yet. Forward pass:
+best-val weights at step 14,250, val loss 1.6178, down from 1.7238 for
+the previous 5,250-step excerpt model). Honest status: on a big
+real-word eval (~1,200 generated words per model) this model scored
+83.19% (995/1196) vs 84.29% (1030/1222) for the old model — a small
+difference that is not statistically significant (p ≈ 0.47), so the
+old small-sample gap did not hold up. This page's default temperature
+is now 0.6: on the same big-sample metric that scored 89.77%
+(1123/1251) real words vs 83.19% at temperature 0.8 (+6.57pp), with
+less diverse output as the trade-off. The text is still garbled at
+0.6 too — no coherent sentences yet. Forward pass:
 <code>gpt.js</code> — plain JavaScript, verified against the Python
 model with node (logits match to ~1e-15, greedy generation identical).
 If the long-run weights fail to load, the page falls back to the
-LR-decay weights (<code>gpt_lrdecay_weights.js</code>, val loss 1.72),
-then the long weights (<code>gpt_long_weights.js</code>, val loss
-1.91), then the 300-step weights (<code>gpt_weights.js</code>, val
-loss 2.44).</p>
+LR-decay weights (<code>gpt_lrdecay_weights.js</code>, val loss 1.7238
+— the 5,250-step model above),
+then the long weights (<code>gpt_long_weights.js</code>, final val loss
+1.9131), then the 300-step weights (<code>gpt_weights.js</code>, val
+loss 2.4438).</p>
 <p class="sub">Train it yourself:
 <code>python3 benchmarks/run_gpt_longrun.py</code>; results in
 <code>benchmarks/gpt_longrun_results.json</code>, summary in
 <code>benchmarks/gpt_longrun_summary.md</code>.</p>
 
-<script src="gpt.js"></script>
+</main>
+<footer>
+<p class="sub">Dataset credit: Tiny Shakespeare corpus via karpathy/char-rnn (William Shakespeare's plays are public domain).</p>
+
+<nav aria-label="Demo pages">
+<p><a href="index.html">&larr; Back to the main demo</a> &middot;
+<a href="gan.html">GAN</a></p>
+</nav>
+</footer>
+
+<script src="gpt.js?v=4"></script>
 <script>
 (function () {
   // Weights load with a graceful fallback: the 14,250-step long-run
@@ -95,12 +137,22 @@ loss 2.44).</p>
     document.head.appendChild(s);
   }
 
+  // Which weights file actually loaded, so the status can name it:
+  // the measured numbers in the text below describe the long-run
+  // weights only, and must not silently attach to a fallback model.
+  var loadedWeights = null;
+
   function initGPT() {
     var status = document.getElementById('status');
     var go = document.getElementById('go');
     var greedyBtn = document.getElementById('greedy');
     var out = document.getElementById('out');
     var model;
+    if (typeof GPTJS === 'undefined') {
+      status.textContent = 'Could not load gpt.js (the forward-pass ' +
+        'code), so Generate is unavailable.';
+      return;
+    }
     try {
       model = new GPTJS.GPT(GPT_WEIGHTS, GPT_CHARS);
       var cfg = GPT_WEIGHTS.config;
@@ -109,11 +161,23 @@ loss 2.44).</p>
       document.getElementById('info').textContent =
         cfg.n_layer + ' layers, d=' + cfg.n_embd + ', ' + cfg.n_head +
         ' heads, block ' + cfg.block_size + ', vocab ' + model.vocabSize +
-        ', ' + params.toLocaleString() + ' parameters';
-      status.textContent = 'Ready — model loaded in your browser.';
+        ', ' + params.toLocaleString() + ' parameters' +
+        (loadedWeights ? ' (' + loadedWeights + ')' : '');
+      // Top-k ceiling follows the loaded model's vocab, not the
+      // static max attribute in the markup.
+      document.getElementById('topk').max = model.vocabSize;
+      status.textContent = 'Ready — model loaded in your browser' +
+        (loadedWeights ? ' (' + loadedWeights + ')' : '') + '.' +
+        (loadedWeights && loadedWeights !== 'gpt_longrun_weights.js'
+          ? ' Fallback weights: the long-run numbers below do not ' +
+            'describe this model.'
+          : '');
       go.disabled = false;
+      greedyBtn.disabled = false;
     } catch (e) {
-      status.textContent = 'Could not load the model: ' + e.message;
+      status.textContent = 'Could not load the model' +
+        (loadedWeights ? ' (' + loadedWeights + ')' : '') + ': ' +
+        e.message + ' Generate is unavailable.';
       return;
     }
 
@@ -127,11 +191,16 @@ loss 2.44).</p>
       // Let the UI update before the (synchronous, ~1s) generation.
       setTimeout(function () {
         try {
-          var ids = model.generate(model.encode(prompt), n,
+          var promptIds = model.encode(prompt);
+          var ids = model.generate(promptIds, n,
             { temperature: temp, topK: topK || null, context: 32 });
           out.textContent = model.decode(ids);
           var secs = ((performance.now() - t0) / 1000).toFixed(1);
-          status.textContent = 'Done in ' + secs + 's (' + n + ' chars).';
+          // Report chars actually generated (output minus prompt),
+          // not the requested count: a non-positive or clamped
+          // request must not print a count that never happened.
+          status.textContent = 'Done in ' + secs + 's (' +
+            (ids.length - promptIds.length) + ' new chars).';
         } catch (e) {
           status.textContent = 'Error: ' + e.message;
         }
@@ -148,12 +217,28 @@ loss 2.44).</p>
     greedyBtn.addEventListener('click', function () { generate(0, null); });
   }
 
-  loadScript('gpt_longrun_weights.js', initGPT, function () {
-    loadScript('gpt_lrdecay_weights.js', initGPT, function () {
-      loadScript('gpt_long_weights.js', initGPT, function () {
-        loadScript('gpt_weights.js', initGPT, function () {
+  // The display name and the load URL are kept apart: loadedWeights
+  // (and the status line / fallback warning that compare and show it)
+  // always holds the plain file name, while the actual request URL
+  // carries the ?v= cache-busting pin, like the static script pins on
+  // the other demo pages. Bump ?v= here whenever any of these weights
+  // files changes, or browsers may keep serving a stale cached copy.
+  function loadWeights(name, onerror) {
+    loadScript(name + '?v=2', function () {
+      loadedWeights = name;
+      initGPT();
+    }, onerror);
+  }
+
+  loadWeights('gpt_longrun_weights.js', function () {
+    loadWeights('gpt_lrdecay_weights.js', function () {
+      loadWeights('gpt_long_weights.js', function () {
+        loadWeights('gpt_weights.js', function () {
           document.getElementById('status').textContent =
-            'Could not load the model weights.';
+            'Could not load any model weights (tried ' +
+            'gpt_longrun_weights.js, gpt_lrdecay_weights.js, ' +
+            'gpt_long_weights.js, gpt_weights.js) — Generate is ' +
+            'unavailable.';
         });
       });
     });

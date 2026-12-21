@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GAN v6 — generate digits (from scratch)</title>
+<meta name="description" content="Pick a digit and a conditional DCGAN trained from scratch in pure Python on the full 60,000-image MNIST set generates ten fresh samples live in your browser. Samples are readable digits, but thicker and noisier than real MNIST.">
+<link rel="canonical" href="https://abhiyadav.cv/demo/gan.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="GAN v6 — generate digits (from scratch)">
+<meta property="og:description" content="Pick a digit and a conditional DCGAN trained from scratch in pure Python on the full 60,000-image MNIST set generates ten fresh samples live in your browser. Samples are readable digits, but thicker and noisier than real MNIST.">
+<meta property="og:url" content="https://abhiyadav.cv/demo/gan.html">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23222'/%3E%3Cpath d='M18 20L32 32L46 32M18 44L32 32' stroke='%23999' stroke-width='3'/%3E%3Ccircle cx='18' cy='20' r='6' fill='%232980b9'/%3E%3Ccircle cx='18' cy='44' r='6' fill='%23c75000'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23fff'/%3E%3Ccircle cx='46' cy='32' r='6' fill='%232980b9'/%3E%3C/svg%3E">
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px;
          margin: 2em auto; padding: 0 1em; color: #222; line-height: 1.5; }
@@ -11,32 +19,44 @@
   p { margin: 0.6em 0; }
   button { font: inherit; padding: 0.45em 1em; margin-right: 0.5em;
            border: 1px solid #888; border-radius: 6px; background: #fff;
-           cursor: pointer; }
+           cursor: pointer; min-height: 44px; box-sizing: border-box; }
   button:hover { background: #eee; }
   button:disabled { opacity: 0.5; cursor: wait; }
+  :focus-visible { outline: 3px solid #2980b9; outline-offset: 2px; }
   .picker button { padding: 0.35em 0.7em; margin: 0 0.25em 0.4em 0;
-                   min-width: 2.4em; }
+                   min-width: 44px; }
   .picker button.selected { background: #222; color: #fff;
                             border-color: #222; }
   #status { font-size: 0.95em; color: #444; }
-  code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
+  code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px;
+         overflow-wrap: anywhere; }
   .honest { border: 1px solid #b7791f; border-left: 4px solid #b7791f;
             background: #fdf8ec; padding: 0.6em 0.9em; border-radius: 6px; }
   .grid { display: grid; grid-template-columns: repeat(5, 1fr);
           gap: 1em; margin: 1em 0; }
   .cell { text-align: center; }
   .cell canvas { width: 112px; height: 112px; image-rendering: pixelated;
-                 border: 1px solid #999; border-radius: 6px;
+                 border: 1px solid #767676; border-radius: 6px;
                  background: #000; display: block; margin: 0 auto 0.3em; }
   .cell .dscore { font-size: 0.85em; color: #555; }
+  .cell canvas { max-width: 100%; height: auto; box-sizing: border-box; }
+  @media (max-width: 600px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+  }
   .legend { font-size: 0.9em; color: #555; }
   hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
+  .skip-link { position: absolute; top: 0; left: 0; z-index: 10;
+               padding: 0.5em 1em; background: #222; color: #fff;
+               transform: translateY(-110%); }
+  .skip-link:focus { transform: none; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header>
 <h1>GAN v6 — generate digits</h1>
 <p>A conditional DCGAN, trained from scratch in pure Python (no
-numpy, no torch) on the <b>full 60,000-image MNIST</b> training set
+NumPy, no PyTorch) on the <b>full 60,000-image MNIST</b> training set
 — now generating live in your browser. Pick a digit and the
 generator (random noise + the digit you asked for) draws ten fresh
 28&times;28 samples of it. Same weights, same maths as the Python
@@ -49,6 +69,8 @@ vector of real images of the target digit inside a frozen,
 pretrained digit CNN. That 64-dimensional target is what taught
 it digit identity.</p>
 
+</header>
+<main id="main" tabindex="-1">
 <p class="honest"><b>Honest numbers — read this first:</b> the
 samples are <b>readable digits, but thicker and noisier than real
 MNIST</b> — not clean MNIST. Asked-for digit recognised:
@@ -62,16 +84,16 @@ score under each sample tells you almost nothing — the digit
 identity came from feature matching, not from fooling D. This
 page shows the generator's real outputs, exactly as they are.</p>
 
-<p id="status">Loading weights…</p>
+<p id="status" aria-live="polite">Loading weights…</p>
 
-<p class="picker" id="picker" aria-label="Choose a digit"></p>
+<p class="picker" id="picker" role="group" aria-label="Choose a digit"></p>
 
 <p>
   <button id="go" type="button" disabled>Generate 10 new samples</button>
 </p>
 
-<div class="grid" id="grid"></div>
-<p id="gen-note" class="legend"></p>
+<div class="grid" id="grid" role="group" aria-label="Generated digit samples"></div>
+<p id="gen-note" class="legend" aria-live="polite"></p>
 
 <hr>
 <p class="legend">Model: Generator z(100) + one-hot(10) &rarr; Dense
@@ -90,8 +112,9 @@ discriminator never learned to separate them. Per-digit
 recognition (training critic): every digit 95–100%, weakest 5
 and 9. Weights ship with this page
 (<code>demo/gan_v6_weights.js</code>, exported from
-<code>data/gan_v6_full_model.json</code>); the earlier GAN
-versions' weights are on
+<code>data/gan_v6_full_model.json</code> — a local file, not in a
+fresh clone; this page loads the JS weights named here); the earlier v1/v2 GAN
+weights are on
 <a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>.
 Pixel scale: generator output is in [&minus;1, 1] (tanh range),
 shown as 0&ndash;255 like the training data.</p>
@@ -106,12 +129,21 @@ in diagnosis. v6's feature matching is the first mechanism that
 produced readable digits. Full numbers for every version are in
 the repository README.</p>
 
-<p><a href="index.html">&larr; Back to the main demo</a> &middot;
-<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Earlier weights on Hugging Face &rarr;</a> &middot;
-<a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository &rarr;</a></p>
+</main>
+<footer>
+<p class="legend">Dataset credit: MNIST — LeCun, Cortes and Burges.</p>
 
-<script src="gan_v6_weights.js"></script>
-<script src="gan.js?v=2"></script>
+<nav aria-label="Demo pages">
+<p><a href="index.html">&larr; Back to the main demo</a> &middot;
+<a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Earlier v1/v2 weights on Hugging Face &rarr;</a> &middot;
+<a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository &rarr;</a></p>
+</nav>
+</footer>
+
+<!-- Version-pinned like index.html: bump ?v= whenever the file
+     changes, so a cached stale copy can never run after a push. -->
+<script src="gan_v6_weights.js?v=1"></script>
+<script src="gan.js?v=3"></script>
 <script>
 (function () {
   "use strict";
@@ -133,12 +165,17 @@ the repository README.</p>
       btn.textContent = label;
       btn.dataset.value = i === 0 ? "all" : String(i - 1);
       if (btn.dataset.value === selected) btn.className = "selected";
+      btn.setAttribute("aria-pressed",
+        btn.dataset.value === selected ? "true" : "false");
+      if (i > 0) btn.setAttribute("aria-label", "Generate digit " + label);
       btn.addEventListener("click", function () {
         selected = btn.dataset.value;
         var kids = picker.children;
         for (var k = 0; k < kids.length; k++) {
           kids[k].className =
             kids[k].dataset.value === selected ? "selected" : "";
+          kids[k].setAttribute("aria-pressed",
+            kids[k].dataset.value === selected ? "true" : "false");
         }
         if (model) drawSamples();
       });
@@ -153,6 +190,8 @@ the repository README.</p>
       cell.className = "cell";
       var cv = document.createElement("canvas");
       cv.width = 28; cv.height = 28;
+      cv.setAttribute("role", "img");
+      cv.setAttribute("aria-label", "Generated digit sample");
       var cap = document.createElement("div");
       cap.className = "dscore";
       cell.appendChild(cv);
@@ -164,6 +203,7 @@ the repository README.</p>
   function drawSamples() {
     var cells = grid.children;
     var t0 = performance.now();
+    var dSum = 0;
     for (var i = 0; i < N_SAMPLES; i++) {
       var digit = selected === "all" ? i : Number(selected);
       var z = GANJS.sampleNoise(model.latentDim);
@@ -180,31 +220,66 @@ the repository README.</p>
         im.data[k * 4 + 3] = 255;
       }
       ctx.putImageData(im, 0, 0);
+      cv.setAttribute("aria-label",
+        "Generated sample of digit " + digit);
+      dSum += p;
       cells[i].querySelector(".dscore").textContent =
         "asked for " + digit + " · D P(real) = " + p.toFixed(2);
     }
     var secs = ((performance.now() - t0) / 1000).toFixed(2);
-    genNote.textContent = "10 fresh samples in " + secs + "s. These " +
-      "are the generator's actual outputs — readable digits, " +
-      "thicker and noisier than real MNIST. The D score hovers " +
-      "near 0.45 whatever it is shown: the discriminator collapsed " +
-      "in training, and feature matching did the teaching.";
+    // Sample count and mean D come from this draw, not hardcoded
+    // strings, so the note stays true if N_SAMPLES or the weights
+    // ever change.
+    genNote.textContent = N_SAMPLES + " fresh samples in " + secs +
+      "s. These are the generator's actual outputs — readable " +
+      "digits, thicker and noisier than real MNIST. Mean D P(real) " +
+      "for these samples: " + (dSum / N_SAMPLES).toFixed(2) +
+      " — the discriminator collapsed in training (it scores real " +
+      "and generated images alike), and feature matching did the " +
+      "teaching.";
+  }
+
+  function readyStatus() {
+    status.textContent = "Ready — model loaded in your browser " +
+      "(" + model.params.toLocaleString() + " parameters).";
   }
 
   function ready() {
-    status.textContent = "Ready — model loaded in your browser " +
-      "(" + model.params.toLocaleString() + " parameters).";
+    readyStatus();
+    go.textContent = "Generate " + N_SAMPLES + " new samples";
     go.disabled = false;
     buildGrid();
     drawSamples();
   }
 
+  // A load failure must say which file is missing and leave no
+  // enabled-but-dead controls behind: Generate stays disabled and
+  // the digit picker is disabled too, so nothing on the page looks
+  // usable while no model is loaded. The honest-numbers text above
+  // describes the shipped weights, not anything running here.
+  function loadFailed(message) {
+    status.textContent = message;
+    go.disabled = true;
+    var kids = picker.children;
+    for (var k = 0; k < kids.length; k++) kids[k].disabled = true;
+  }
+
   buildPicker();
-  try {
-    model = GANJS.loadWeights(GAN_V6_WEIGHTS);
-    ready();
-  } catch (e) {
-    status.textContent = "Could not load the weights: " + e.message;
+  if (typeof GAN_V6_WEIGHTS === "undefined") {
+    loadFailed("Could not load gan_v6_weights.js (the model " +
+      "weights), so generation is unavailable.");
+  } else if (typeof GANJS === "undefined") {
+    loadFailed("Could not load gan.js (the generator code), so " +
+      "generation is unavailable.");
+  } else {
+    try {
+      model = GANJS.loadWeights(GAN_V6_WEIGHTS);
+      ready();
+    } catch (e) {
+      loadFailed("Could not load the weights " +
+        "(gan_v6_weights.js): " + e.message +
+        " Generation is unavailable.");
+    }
   }
 
   go.addEventListener("click", function () {
@@ -213,7 +288,7 @@ the repository README.</p>
     status.textContent = "Generating…";
     setTimeout(function () {
       drawSamples();
-      status.textContent = "Ready — model loaded in your browser.";
+      readyStatus();
       go.disabled = false;
     }, 30);
   });

@@ -1,0 +1,36 @@
+# Line endings: LF everywhere, on every OS.
+# Without this, Git for Windows (core.autocrlf=true by default) checks
+# text files out with CRLF. The code would still run (Python/JS/JSON
+# readers tolerate CRLF), but byte hashes would differ from the repo
+# copies -- demo weights JS, the Shakespeare corpus and every source
+# file would fail a sha256/manifest comparison on a Windows clone,
+# and a Windows edit could turn into a whole-file diff. eol=lf pins
+# checkout to LF and normalizes CRLF back to LF on commit.
+# Explicit extensions only, deliberately NOT "* text=auto": the tree
+# also holds extensionless binary data (CIFAR batches, gitignored)
+# that must never be line-ending-converted.
+*.py text eol=lf
+*.js text eol=lf
+*.html text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.txt text eol=lf
+*.csv text eol=lf
+*.c text eol=lf
+*.sh text eol=lf
+*.patch text eol=lf
+*.service text eol=lf
+CNAME text eol=lf
+LICENSE text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Binary payloads: never convert, never diff as text. Most of these
+# are gitignored local artifacts; the rule is a guard if one is ever
+# force-added by mistake.
+*.npz binary
+*.gz binary
+*.so binary
+*.dll binary
+*.dylib binary
+*.pyc binary

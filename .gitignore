@@ -16,3 +16,184 @@ hf-upload/
 *.bak
 *.bak30
 *.log
+# EMNIST Letters dataset + local-only letter-model working files (never pushed)
+data/emnist/
+# Local-only GAN checkpoints / experiment weights (large resume state;
+# data/gan_v2_model.json itself is a push candidate and is NOT ignored)
+data/gan_*_checkpoint*.json
+benchmarks/gan_v2_experiments/*_ckpt.json
+benchmarks/gan_v2_experiments/*_weights.json
+# Round-6 hygiene (21 Dec 2026): local-only large files that must
+# never be pushed by accident (raw GPT long-run JSON stays local;
+# GAN v3 experiment checkpoints/weights are failed-run state)
+data/gpt_model_longrun.json
+data/gpt_model_longrun_best.json
+data/gpt_longrun_checkpoint.json
+benchmarks/gan_v3_experiments/*_ckpt.json
+benchmarks/gan_v3_experiments/*_weights.json
+hf-upload-v6/
+# Round-31 audit (21 Dec 2026): GPT checkpoints/pilot + experiment
+# model weights + full Shakespeare corpus are local-only
+# (data/gan_v2_model.json push candidate is NOT matched by these)
+data/tiny_shakespeare_full.txt
+data/gpt_*_checkpoint.json
+data/gpt_pilot*_ckpt.json
+data/gpt_model_pilot*.json
+data/gpt_model_*_pilot.json
+data/gpt_model_fresh_*.json
+data/gpt_compare_*.json
+data/gan_v[456]*_model*.json
+benchmarks/gan_v*_experiments/*_ckpt.json
+benchmarks/gan_v*_experiments/*_weights.json
+hf-upload-*/
+*.bak*
+*.so
+*.dll
+*.dylib
+*.orig
+*.rej
+.env
+.DS_Store
+Thumbs.db
+# Round-74 (21 Dec 2026): push-safety scan ke 4 gaps band — generic
+# checkpoint naam (shipped data/*_model.json isse match NAHI hota),
+# gan_v3 model exact naam (gan_v2 push candidate surakshit), aur
+# apply-ho-chuki download_fix patch exact naam se.
+# Round-226 sudhaar (21 Dec 2026): encoding_utf8 patch ab APPLIED
+# hai, PENDING candidate NAHI raha (manifest draft ki PENDING row
+# purani hai; verdict DO-NOT-PUSH, 09:30 refresh me uski explicit
+# DO-NOT-PUSH row phir bhi lazmi hai). Ek jaisi neeti: encoding
+# patch + 6 apply-only patches (registry/docs/mark_dirty/
+# src_numbers/push_time_tests/package_load — push-commit me
+# lagenge, file khud DO-NOT-PUSH) exact naam se ignored hain taaki
+# galti se git add me na aayein; apply ka kram manifest se chalega,
+# ignore hone se file disk se nahi hat ti. Broad benchmarks/*.patch
+# jaan-bujh kar NAHI: bhavishya ki koi shipped patch chhup sakti
+# hai, aur is round ke scope se bahar ki patch files ka faisla
+# coordinator ka hai.
+data/*_checkpoint.json
+data/gan_v3_model.json
+benchmarks/download_fix_2026-12-21.patch
+benchmarks/encoding_utf8_2026-12-21.patch
+benchmarks/registry_cleanup_2026-12-21.patch
+benchmarks/docs_cleanup_2026-12-21.patch
+benchmarks/mark_dirty_guard_2026-12-21.patch
+benchmarks/src_numbers_cleanup_2026-12-21.patch
+benchmarks/push_time_tests_2026-12-21.patch
+benchmarks/package_load_patch_2026-12-21.patch
+# Round-229 (21 Dec 2026): baaki 4 applied DO-NOT-PUSH patches bhi
+# exact naam se ignored (checksum_pin/encoding_tools_tests/
+# src_help_remaining/tarfile_fix — sab apply ho chuki, report PUSH,
+# patch file duplicate; verdict manifest-check §5 + addendum se
+# mila, hash disk se match). Iske saath disk ki kul 12 .patch files
+# (6 applied DO-NOT + 6 apply-only) sab exact-naam ignored hain;
+# broad benchmarks/*.patch ab bhi jaan-bujh kar NAHI (upar wali
+# wajah barkarar). Upar round-226 comment ka "scope se bahar ki
+# patch files ka faisla coordinator ka hai" ab poora ho gaya.
+benchmarks/checksum_pin_2026-12-21.patch
+benchmarks/encoding_tools_tests_2026-12-21.patch
+benchmarks/src_help_remaining_2026-12-21.patch
+benchmarks/tarfile_fix_2026-12-21.patch
+# Round-106 (21 Dec 2026): author's local training-ops systemd unit
+# is DO-NOT-PUSH/local-only (round-103 audit: it carries machine-local
+# paths and would auto-resume superseded v4 training on the author's
+# machine). Exact root-anchored name, deliberately NOT broad
+# *.service: no shipped service file exists today, and a future
+# shipped one must stay visible for a maintainer decision instead
+# of being silently hidden.
+/gan_v4_training.service
+# Round-150 (21 Dec 2026): futureproof — round-142 audit ke hypothetical
+# naam (data/gan_v7_model.json, data/gpt_model_<naya-suffix>.json,
+# data/gpt_sweep_model.json, data/ ya root me letter_specialist_*.json,
+# generic data/<koi>_model.json) pehle gitignore se bahar the; kal koi
+# naya local-only checkpoint/weights aise naam se bane to chup-chaap
+# push candidate ban jata. Isliye data/ ke andar generic model/weights/
+# checkpoint/ckpt/pilot JSON default-ignored hain, aur shipped 12 JSON
+# neeche explicit negation se surakshit hain (gan_v2 push candidate
+# samet; data/gan_model.json HF-only hai, uski negation NAHI hai).
+# Naya shipped model jodna ho to yahan uski !data/<naam> line jodni
+# hogi — bina uske wo dikhega nahi, ye jaan-bujh kar hai (galti se
+# push se behtar hai jaan-bujh kar negation jodna). Pattern data/-
+# anchored hain, isliye shipped demo/letter_specialist_*_weights.js
+# inhe match NAHI hote.
+data/*_model*.json
+data/*_weights.json
+data/*checkpoint*.json
+data/*_ckpt*.json
+data/*_pilot*.json
+data/letter_specialist_*.json
+/letter_specialist_*.json
+# Round-186 (21 Dec 2026): future-proof (round-182 recheck sujhaav) --
+# data/ SUBFOLDER ke generic model/weights/checkpoint/ckpt/pilot JSON
+# aur non-JSON weights (npz/bin/f32) bhi default-ignored. Ye block
+# neeche wali !data/<shipped> negation lines se PEHLE hai jaan-bujh
+# kar: data/**/*_model*.json shipped 12 JSON ko bhi raw-match karta
+# hai (** zero directory bhi match karta hai), negation lines unhe
+# dobara not-ignored karti hain. Order ulta hua to shipped 12 chhup
+# jayenge -- is block ko negation lines ke neeche MAT le jana.
+# Naya shipped model jodna ho to neeche uski !data/<naam> line jodo.
+data/**/*_model*.json
+data/**/*_weights.json
+data/**/*checkpoint*.json
+data/**/*_ckpt*.json
+data/**/*_pilot*.json
+data/**/letter_specialist_*.json
+data/*.npz
+data/*.bin
+data/*.f32
+data/**/*.npz
+data/**/*.bin
+data/**/*.f32
+!data/mnist_model.json
+!data/cnn_model.json
+!data/cnn_digit_model.json
+!data/fashion_mlp_model.json
+!data/fashion_cnn_model.json
+!data/cifar10_model.json
+!data/emnist_letter_model.json
+!data/gpt_model.json
+!data/gpt_model_300.json
+!data/gpt_model_long.json
+!data/gpt_model_lrdecay.json
+!data/gan_v2_model.json
+# Round-186 (21 Dec 2026): future-proof secret + generic weights naam
+# (round-182 recheck sujhaav; har line aaj ki not-ignored files me
+# 0 match verify karke lagayi -- aaj ka push set nahi badla).
+# Secret variants: .env.local/.env.production chhupe, par
+# .env.example jaan-bujh kar dikhe (template shipped ho sakta hai).
+# credentials.json exact naam hi hai, broad credentials*.json NAHI
+# (wo bhavishya ki shipped config bhi chhupa sakta hai -- Boss faisla).
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa*
+credentials.json
+# benchmarks/ aur root me generic weights/checkpoint/model JSON
+# local-only default; results/pilot-report JSON inhe match NAHI
+# hote (gpt_pilot_2026-12-21.json jaise naam dikhte rahenge).
+# demo/*_weights.js jaan-bujh kar cover NAHI (demo weights shipped).
+benchmarks/*_weights.json
+benchmarks/*_ckpt*.json
+benchmarks/*checkpoint*.json
+benchmarks/*_model*.json
+/*_weights.json
+/*_ckpt*.json
+/*checkpoint*.json
+/*_model*.json
+# Round-221 (21 Dec 2026): local rollback backups archive (round-217:
+# /tmp ke 61 backups gzip + MANIFEST.json, kul 62 files) push NAHI --
+# ye sirf local rollback ke liye hai, repo/push set ka hissa nahi.
+benchmarks/tmp_backups_archive/
+# Round-308 (21 Dec 2026): adhoori download (.part) local-only --
+# src/nn.py _download bytes pehle dest + ".part" me likhta hai
+# (MNIST data/mnist.npz.part, CIFAR tar.gz.part, Fashion
+# data/fashion/*.part) aur validate karke os.replace karta hai;
+# Ctrl-C/internet katne par .part khud saaf ho jata hai, par
+# hard-kill (kill -9 / bijli) par wo reh sakta hai (round-305
+# quickstart jaanch). Broad *.part isliye hai kyunki _download ka
+# dest koi bhi dataset ho sakta hai; koi shipped .part file hai
+# hi NAHI, isliye shipped trio/12 JSON/demo weights par asar 0
+# (scratch git check-ignore se verify, report
+# benchmarks/gitignore_part_fix_2026-12-21.md).
+*.part

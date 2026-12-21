@@ -19,6 +19,12 @@ Covers, on the REAL saved files (no faked data):
     num_parameters, GPT_CHARS, and the window wrapper the demo page
     needs, and the exported weights parse back to exactly the source
     weights. Also checks the checked-in live export's format.
+
+Skip: demo/gpt_weights.js.bak30 is a local backup, not in the repo
+(gitignored; moved outside the repo 21 Dec 2026) -- when it is absent
+that one test skips (on a machine with the datasets present, this is
+the suite's one expected skip). The Fashion-MNIST / CIFAR-10 tests
+also skip when their gitignored data files are absent (fresh clone).
 """
 
 import json
@@ -48,9 +54,37 @@ GPT_WEIGHTS_JS = os.path.join(REPO_ROOT, "demo", "gpt_weights.js")
 GPT_WEIGHTS_BAK30 = os.path.join(REPO_ROOT, "demo", "gpt_weights.js.bak30")
 CORPUS_PATH = os.path.join(REPO_ROOT, "data", "tiny_shakespeare.txt")
 
+# load_fashion() / load_cifar10_compact() read gitignored dataset
+# files and raise if absent (neither loader downloads), so their
+# tests skip -- with these reasons -- in a fresh clone instead of
+# erroring. Fetch Fashion via benchmarks/run_fashion.py
+# download_fashion() (github.com/zalandoresearch/fashion-mnist) and
+# CIFAR-10 via benchmarks/run_cifar10.py download_cifar()
+# (~170 MB tar from cs.toronto.edu, extracted to data/).
+FASHION_DATA_FILES = [
+    os.path.join(REPO_ROOT, "data", "fashion", name) for name in (
+        "train-images-idx3-ubyte.gz", "train-labels-idx1-ubyte.gz",
+        "t10k-images-idx3-ubyte.gz", "t10k-labels-idx1-ubyte.gz")]
+FASHION_DATA_PRESENT = all(os.path.exists(p)
+                           for p in FASHION_DATA_FILES)
+FASHION_SKIP_REASON = (
+    "Fashion-MNIST data files not present (data/fashion/*.gz, "
+    "gitignored dataset; fetch via benchmarks/run_fashion.py "
+    "download_fashion()) -- absent in a fresh clone")
+CIFAR_DATA_FILES = [os.path.join(CIFAR_DIR, name) for name in (
+    "batches.meta", "data_batch_1", "data_batch_2", "data_batch_3",
+    "data_batch_4", "data_batch_5", "test_batch")]
+CIFAR_DATA_PRESENT = all(os.path.exists(p) for p in CIFAR_DATA_FILES)
+CIFAR_SKIP_REASON = (
+    "CIFAR-10 batch files not present "
+    "(data/cifar-10-batches-py/{batches.meta,data_batch_1..5,"
+    "test_batch}, gitignored dataset; fetch via "
+    "benchmarks/run_cifar10.py download_cifar()) -- absent in a "
+    "fresh clone")
+
 
 def _load_json(path):
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -82,7 +116,7 @@ def _build_cnn(model):
 
 def _extract_js_weights(path):
     """Parse a demo/gpt_weights.js export without executing it."""
-    raw = open(path).read()
+    raw = open(path, encoding="utf-8").read()
     marker = "const GPT_WEIGHTS = "
     weights, _ = json.JSONDecoder().raw_decode(
         raw[raw.index(marker) + len(marker):])
@@ -106,6 +140,7 @@ class TestFashionWeightsRoundTrip(unittest.TestCase):
         self.assertEqual(len(model["layers"][1]["W"]), 10)
         self.assertEqual(len(model["layers"][1]["W"][0]), 64)
 
+    @unittest.skipUnless(FASHION_DATA_PRESENT, FASHION_SKIP_REASON)
     def test_mlp_load_twice_identical_predictions(self):
         model = _load_json(FASHION_MLP_JSON)
         _, _, x_test, y_test = load_fashion()
@@ -136,6 +171,7 @@ class TestFashionWeightsRoundTrip(unittest.TestCase):
         self.assertEqual(len(model["layers"]["dense2"]["W"]), 10)
         self.assertEqual(len(model["layers"]["dense2"]["W"][0]), 64)
 
+    @unittest.skipUnless(FASHION_DATA_PRESENT, FASHION_SKIP_REASON)
     def test_cnn_load_twice_identical_predictions(self):
         model = _load_json(FASHION_CNN_JSON)
         _, _, x_test, _ = load_fashion()
@@ -161,6 +197,7 @@ class TestFashionWeightsRoundTrip(unittest.TestCase):
 class TestCifarCompactLoader(unittest.TestCase):
     """Compact float32 store == reference downscale (float32 rounding)."""
 
+    @unittest.skipUnless(CIFAR_DATA_PRESENT, CIFAR_SKIP_REASON)
     def test_compact_matches_reference_on_real_test_images(self):
         _, _, x_test_flat, y_test, _ = load_cifar10_compact()
         self.assertEqual(len(y_test), 10000)
@@ -210,6 +247,11 @@ class TestGptJsExporter(unittest.TestCase):
         self.assertEqual(n_params, 107453)
         self.assertEqual(weights, saved)
 
+    @unittest.skipUnless(
+        os.path.exists(GPT_WEIGHTS_BAK30),
+        "demo/gpt_weights.js.bak30 is a local backup, not in the "
+        "repo (gitignored; moved outside the repo 21 Dec 2026) -- "
+        "absent in a fresh clone")
     def test_bak30_export_format_and_old_weights(self):
         weights, chars, raw = _extract_js_weights(GPT_WEIGHTS_BAK30)
         self.assertEqual(weights["num_parameters"], 107453)

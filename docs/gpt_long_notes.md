@@ -1,5 +1,52 @@
 # GPT long run — notes for the README / demo integration step
 
+> Status (21 Dec 2026): integration ho chuka hai — ye model registry
+> me `load("gpt-long")` hai (3,250 steps, val 1.9131, fresh clone me
+> chalta hai). Iske baad `load("gpt-lrdecay")` (5,250 steps, val
+> 1.7238, fresh clone OK) aur full-corpus long run
+> `load("gpt-longrun")` (15,000 total steps, best val 1.6178
+> step 14,250 par; raw JSON local-only, lekin Python loader
+> `demo/gpt_longrun_weights.js` seedha padhta hai isliye
+> fresh clone me chalta hai) aaye — current numbers README ke
+> Generative models table me hain.
+> GPT quality ka imaandaar current haal (21 Dec 2026): big-sample
+> real-word (temperature 0.8, top_k 40, 64 samples/model)
+> longrun-best 83.19% (995/1196) vs purana 5,250-step baseline
+> 84.29% (1030/1222) — farak -1.09pp, statistically significant
+> nahi (p≈0.466); real-word sirf word-shape ginati hai, nonsense
+> word order bhi pass ho jata hai, ye readability ka saboot nahi.
+> Text ab bhi garbled hai, coherent sentences nahi bante.
+> Continuation pilots dono pehle se tay bar (val8 < 1.6178 AUR
+> real-word > 84.29%) par NOT MET rahe: pilot-1 val8 1.6221,
+> real-word 83.87% (1014/1209); pilot-2 (ultra-low LR) val8
+> 1.6193, real-word 83.97% (1011/1204). Isliye badi training
+> nahi hui aur koi naya GPT model ship nahi hua — shipped model
+> longrun-best hi hai (`benchmarks/gpt_pilot_2026-12-21.md`,
+> `benchmarks/gpt_pilot2_2026-12-21.md`,
+> `benchmarks/gpt_realword_big_eval_2026-12-21.md`).
+> Temperature/decoding sweep 21 Dec 2026 ko complete ho chuka
+> hai (round 231, `benchmarks/gpt_final_summary_2026-12-21.md`):
+> temperature-confirm me T0.6 par real-word 89.77% (1123/1251)
+> vs purane demo default T0.8 par 83.19% (995/1196), +6.57pp;
+> decoding-combo me top-k chhota karne se 89.77% se upar kuch
+> NAHI mila, aur text T0.6 par bhi garbled hai. Boss ne 21 Dec
+> 2026 09:27 IST haan kaha: demo default 0.8 se 0.6 kar diya
+> gaya hai (demo/gpt.html + demo/gpt.js, page par number/caveat
+> update), push abhi pending hai — live page push tak 0.8 wala
+> hi hai.
+> Neeche ke notes us samay ke handoff record hain, current
+> status nahi.
+> Corpus credit: Tiny Shakespeare text public domain hai; file
+> karpathy/char-rnn ke `data/tinyshakespeare/input.txt` se hai —
+> poori dataset credits README ke "Dataset credits" section me hain.
+> Windows note (21 Dec 2026): neeche ke notes me jahan
+> `python3 ...` command hai (khaas kar "Reproduce / resume"
+> hisse me), Windows par wahan `python` (ya `py` launcher)
+> chalao — `python3` aksar Microsoft Store khol deta hai.
+> `PYTHONPATH` set karne ka cmd/PowerShell tareeka aur
+> Store-stub ka ilaaj README ke "How to run" hisse ke Windows
+> note me hai; historical command yahan badle nahi gaye hain.
+
 Track 2, 2026-12-04. This file is the handoff: the long GPT run is done,
 verified, and saved to NEW files only. The README and `demo/gpt.html`
 were deliberately NOT edited here; the exact replacement text is below
@@ -13,7 +60,7 @@ so a later integration step can apply it in one pass.
   to the published 300-step run. Chunked (50 steps), full checkpoint
   (weights + Adam moments + batch rng + curves) after every chunk to
   `data/gpt_long_checkpoint.json`; bit-identical resume verified
-  (`/tmp/test_gpt_long_ckpt.py`: resumed losses exactly equal).
+  (`<tempdir>/test_gpt_long_ckpt.py`: resumed losses exactly equal).
 - **Plateau rule (as run):** stop when no val improvement of >= 0.02 has
   happened for 500 steps; hard cap 3000 additional steps. The 8-batch
   val estimate is noisy (chunk-to-chunk swings up to ~0.05), so sub-0.02
@@ -184,7 +231,13 @@ final val loss reproduces from the shipped weights (8 batches, seed 43,
 delta 0.01); generation reproduces the recorded "To be, or not to be"
 sample prefix exactly (20 tokens, temp 0.8, top_k 40, seed 1234);
 final val loss < 2.4438. Full suite: run `python3 tests/run_tests.py`
-(see report for the final result).
+(see report for the final result). Caveat (21 Dec 2026): poori suite
+ko pehli baar internet chahiye (kuch tests datasets download karte
+hain, iraade se — bina internet fresh clone me suite green nahi
+hogi) aur demo-JS tests ke liye node (na ho to woh tests wajah ke
+saath skip hote hain); kuch tests HF/local-only weights na hon to
+bhi wajah ke saath skip hote hain. Poori shartein README ke
+"How to run" note me hain (590 tests, 21 Dec 2026).
 
 ## Demo verification (JS port exact)
 
@@ -195,8 +248,8 @@ was exported with `tools/export_gpt_weights.py` (reference file
 header comment was hand-edited afterwards, to point at
 `benchmarks/gpt_results_long.json` instead of `gpt_results.json`.
 
-Verified with a parameterized copy of `tools/verify_gpt_demo.py`
-(`/tmp/verify_gpt_long_demo.py` + `/tmp/gpt_long_check.js`, not
+Verified with a parameterised copy of `tools/verify_gpt_demo.py`
+(`<tempdir>/verify_gpt_long_demo.py` + `<tempdir>/gpt_long_check.js`, not
 committed — they only change the weights path):
 
 - Prompt `First Citizen:\n`: max abs logit diff JS vs Python
@@ -262,9 +315,17 @@ GPT regression tests`.
 ## Reproduce / resume
 
 ```bash
-python3 benchmarks/run_gpt_long.py          # resumes from data/gpt_long_checkpoint.json
-python3 benchmarks/run_gpt_long.py --finalize-only   # rewrite model + results from checkpoint
+python3 benchmarks/run_gpt_long.py --overwrite-shipped   # resumes from data/gpt_long_checkpoint.json
+python3 benchmarks/run_gpt_long.py --finalize-only --overwrite-shipped   # rewrite model + results from checkpoint
 python3 benchmarks/gpt_size_compare.py --which both --steps 150
 python3 tests/test_gpt_long.py
-python3 tools/export_gpt_weights.py data/gpt_model_long.json demo/gpt_long_weights.js demo/gpt_weights.js
+python3 tools/export_gpt_weights.py data/gpt_model_long.json demo/gpt_long_weights.js demo/gpt_weights.js --overwrite-shipped
 ```
+
+Guard note (21 Dec 2026): `--overwrite-shipped` jaanboojh kar hai —
+`run_gpt_long.py` shipped checkpoint/weights/results aur exporter
+shipped `demo/gpt_long_weights.js` overwrite karte hain, isliye bina
+flag dono WARNING ke saath exit 2 dete hain aur kuch nahi likhte.
+`gpt_size_compare.py` me ye flag hai hi nahi (woh apni compare
+files likhta hai) aur test file shipped kuch nahi likhti, isliye
+un dono commands me flag NAHI hai.

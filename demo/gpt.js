@@ -4,8 +4,10 @@
  * embedding, two causal TransformerEncoderBlock layers (multi-head
  * self-attention with a causal mask, feed-forward net, layer norms,
  * sinusoidal positional encodings) and a linear language-model head.
- * No libraries, no WebAssembly, no network calls -- the weights live
- * in gpt_weights.js and every operation below is a plain loop, in the
+ * No libraries, no WebAssembly, no network calls -- the weights load
+ * from gpt_longrun_weights.js first, falling back to
+ * gpt_lrdecay_weights.js, gpt_long_weights.js, then gpt_weights.js
+ * (see demo/gpt.html), and every operation below is a plain loop, in the
  * same order as the Python code, so the logits match Python to
  * within float rounding.
  *
@@ -168,8 +170,87 @@
     return out;
   }
 
+  // -- weights shape guard --------------------------------------------------
+  // A weights file can load yet be corrupt (truncated rows, a
+  // missing block, NaN/string entries). Without this check the
+  // constructor succeeds, the page says Ready, and Generate then
+  // throws or emits NaN-driven text. Validating every shape (and
+  // that every entry is a finite number) up front makes the
+  // constructor throw instead, which the page already turns into
+  // its did-not-load status naming the weights file.
+  function finiteVec(v, n) {
+    if (!Array.isArray(v) || v.length !== n) return false;
+    for (var i = 0; i < n; i++) {
+      if (typeof v[i] !== "number" || !Number.isFinite(v[i])) return false;
+    }
+    return true;
+  }
+
+  function finiteMat(v, rows, cols) {
+    if (!Array.isArray(v) || v.length !== rows) return false;
+    for (var i = 0; i < rows; i++) {
+      if (!finiteVec(v[i], cols)) return false;
+    }
+    return true;
+  }
+
+  function validateWeights(weights, chars) {
+    function bad(what) {
+      throw new Error("gpt.js: corrupt weights: " + what +
+        " shape mismatch");
+    }
+    if (!weights || typeof weights !== "object") bad("weights");
+    var cfg = weights.config;
+    if (!cfg || typeof cfg !== "object") bad("config");
+    var fields = ["vocab_size", "n_layer", "n_embd", "n_head",
+                  "block_size", "d_ff"];
+    for (var f = 0; f < fields.length; f++) {
+      if (!Number.isInteger(cfg[fields[f]]) || cfg[fields[f]] <= 0) {
+        bad("config." + fields[f]);
+      }
+    }
+    if (cfg.n_embd % cfg.n_head !== 0) bad("config.n_head");
+    var V = cfg.vocab_size, d = cfg.n_embd, ff = cfg.d_ff;
+    if (!Array.isArray(chars) || chars.length !== V) bad("chars");
+    var seen = {};
+    for (var c = 0; c < V; c++) {
+      if (typeof chars[c] !== "string" || chars[c].length !== 1 ||
+          seen[chars[c]]) bad("chars");
+      seen[chars[c]] = true;
+    }
+    if (!finiteMat(weights.tok_emb, V, d)) bad("tok_emb");
+    if (!Array.isArray(weights.blocks) ||
+        weights.blocks.length !== cfg.n_layer) bad("blocks");
+    for (var b = 0; b < cfg.n_layer; b++) {
+      var blk = weights.blocks[b];
+      if (!blk || typeof blk !== "object") bad("blocks[" + b + "]");
+      var mats = [["Wq", d, d], ["Wk", d, d], ["Wv", d, d],
+                  ["Wo", d, d], ["W1", ff, d], ["W2", d, ff]];
+      for (var m = 0; m < mats.length; m++) {
+        if (!finiteMat(blk[mats[m][0]], mats[m][1], mats[m][2])) {
+          bad("blocks[" + b + "]." + mats[m][0]);
+        }
+      }
+      var vecs = [["ln1_gamma", d], ["ln1_beta", d], ["b1", ff],
+                  ["b2", d], ["ln2_gamma", d], ["ln2_beta", d]];
+      for (var v = 0; v < vecs.length; v++) {
+        if (!finiteVec(blk[vecs[v][0]], vecs[v][1])) {
+          bad("blocks[" + b + "]." + vecs[v][0]);
+        }
+      }
+    }
+    if (!finiteVec(weights.ln_f_gamma, d)) bad("ln_f_gamma");
+    if (!finiteVec(weights.ln_f_beta, d)) bad("ln_f_beta");
+    if (!finiteMat(weights.W_head, V, d)) bad("W_head");
+    if (!finiteVec(weights.b_head, V)) bad("b_head");
+    if (typeof weights.num_parameters !== "number" ||
+        !Number.isFinite(weights.num_parameters) ||
+        weights.num_parameters <= 0) bad("num_parameters");
+  }
+
   // -- the model ----------------------------------------------------------
   function GPT(weights, chars) {
+    validateWeights(weights, chars);
     this.cfg = weights.config;
     this.weights = weights;
     this.chars = chars;
@@ -223,7 +304,7 @@
 
   GPT.prototype.generate = function (promptIds, nNew, opts) {
     opts = opts || {};
-    var temperature = (opts.temperature === undefined) ? 0.8 : opts.temperature;
+    var temperature = (opts.temperature === undefined) ? 0.6 : opts.temperature;
     var topK = opts.topK || null;
     var context = opts.context || this.cfg.block_size;
     var ids = promptIds.slice();
