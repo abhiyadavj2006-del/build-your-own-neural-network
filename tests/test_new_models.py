@@ -17,8 +17,9 @@ Covers, on the REAL saved files (no faked data):
   * GPT JS exporter format (tools/export_gpt_weights.py): the
     exported demo/gpt_weights.js carries GPT_WEIGHTS with
     num_parameters, GPT_CHARS, and the window wrapper the demo page
-    needs, and the exported weights parse back to exactly the source
-    weights. Also checks the checked-in live export's format.
+    needs, and the exported weights parse back to the source
+    weights within the 5-decimal export rounding (max diff 5e-6).
+    Also checks the checked-in live export's format.
 
 Skip: demo/gpt_weights.js.bak30 is a local backup, not in the repo
 (gitignored; moved outside the repo 21 Dec 2026) -- when it is absent
@@ -86,6 +87,22 @@ CIFAR_SKIP_REASON = (
 def _load_json(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _max_numeric_diff(a, b):
+    """Max abs diff over numeric leaves (structures must match)."""
+    if isinstance(a, dict):
+        assert set(a) == set(b), set(a) ^ set(b)
+        return max((_max_numeric_diff(a[k], b[k]) for k in a),
+                   default=0.0)
+    if isinstance(a, list):
+        assert len(a) == len(b)
+        return max((_max_numeric_diff(x, y) for x, y in zip(a, b)),
+                   default=0.0)
+    if isinstance(a, (int, float)):
+        return abs(a - b)
+    assert a == b
+    return 0.0
 
 
 def _build_mlp(model):
@@ -245,7 +262,8 @@ class TestGptJsExporter(unittest.TestCase):
                                         "gpt_model_300.json"))
         n_params = weights.pop("num_parameters")
         self.assertEqual(n_params, 107453)
-        self.assertEqual(weights, saved)
+        # 5-decimal export rounding: max per-weight diff 5e-6.
+        self.assertLessEqual(_max_numeric_diff(weights, saved), 5e-6)
 
     @unittest.skipUnless(
         os.path.exists(GPT_WEIGHTS_BAK30),
@@ -306,7 +324,8 @@ class TestGptJsExporter(unittest.TestCase):
             n_params = weights.pop("num_parameters")
             self.assertEqual(n_params, model.num_parameters())
             saved = _load_json(src)
-            self.assertEqual(weights, saved)
+            self.assertLessEqual(
+                _max_numeric_diff(weights, saved), 5e-6)
 
 
 if __name__ == "__main__":

@@ -73,7 +73,11 @@ embedding + 2 causal transformer blocks + language-model head.</p>
   </div>
   <div>
     <label for="topk">Top-k (0 = off)</label>
-    <input type="number" id="topk" value="40" min="0" max="61" step="1" inputmode="numeric">
+    <input type="number" id="topk" value="0" min="0" max="61" step="1" inputmode="numeric">
+  </div>
+  <div>
+    <label for="topp">Top-p (0 = off)</label>
+    <input type="number" id="topp" value="0.95" min="0" max="1" step="0.01" inputmode="decimal">
   </div>
 </div>
 
@@ -96,10 +100,20 @@ difference that is not statistically significant (p ≈ 0.47), so the
 old small-sample gap did not hold up. This page's default temperature
 is now 0.6: on the same big-sample metric that scored 89.77%
 (1123/1251) real words vs 83.19% at temperature 0.8 (+6.57pp), with
-less diverse output as the trade-off. The text is still garbled at
-0.6 too — no coherent sentences yet. Forward pass:
+less diverse output as the trade-off. The page also defaults to
+top-p (nucleus) 0.95 with top-k off, exactly as measured in a
+21 Dec 2026 pilot (temperature 0.6, no top-k): real-word 91.95%
+(2353/2559, two seed sets combined) vs 89.52% (2246/2509) without
+top-p, +2.43pp — but the standard error of that difference is
+~1.2pp, so this is not firm proof, only the same direction on two
+seed sets, and diversity drops a little. The text is still garbled
+at 0.6 with top-p too — no coherent sentences yet. The demo
+weights are rounded to 5 decimal places (file ~56% smaller; pilot:
+val loss 1.636052 &rarr; 1.636053, real-word 89.77% &rarr; 89.70%).
+Forward pass:
 <code>gpt.js</code> — plain JavaScript, verified against the Python
-model with node (logits match to ~1e-15, greedy generation identical).
+model with node using the same rounded weights
+(logits match to 2.7e-15, greedy generation identical).
 If the long-run weights fail to load, the page falls back to the
 LR-decay weights (<code>gpt_lrdecay_weights.js</code>, val loss 1.7238
 — the 5,250-step model above),
@@ -121,7 +135,7 @@ loss 2.4438).</p>
 </nav>
 </footer>
 
-<script src="gpt.js?v=4"></script>
+<script src="gpt.js?v=5"></script>
 <script>
 (function () {
   // Weights load with a graceful fallback: the 14,250-step long-run
@@ -181,7 +195,7 @@ loss 2.4438).</p>
       return;
     }
 
-    function generate(temp, topK) {
+    function generate(temp, topK, topP) {
       var prompt = document.getElementById('prompt').value;
       var n = parseInt(document.getElementById('nchars').value, 10) || 200;
       var t0 = performance.now();
@@ -193,7 +207,8 @@ loss 2.4438).</p>
         try {
           var promptIds = model.encode(prompt);
           var ids = model.generate(promptIds, n,
-            { temperature: temp, topK: topK || null, context: 32 });
+            { temperature: temp, topK: topK || null,
+              topP: topP || null, context: 32 });
           out.textContent = model.decode(ids);
           var secs = ((performance.now() - t0) / 1000).toFixed(1);
           // Report chars actually generated (output minus prompt),
@@ -212,9 +227,10 @@ loss 2.4438).</p>
     go.addEventListener('click', function () {
       var temp = parseFloat(document.getElementById('temp').value);
       var topK = parseInt(document.getElementById('topk').value, 10);
-      generate(temp, topK);
+      var topP = parseFloat(document.getElementById('topp').value);
+      generate(temp, topK, topP);
     });
-    greedyBtn.addEventListener('click', function () { generate(0, null); });
+    greedyBtn.addEventListener('click', function () { generate(0, null, null); });
   }
 
   // The display name and the load URL are kept apart: loadedWeights
@@ -224,7 +240,7 @@ loss 2.4438).</p>
   // the other demo pages. Bump ?v= here whenever any of these weights
   // files changes, or browsers may keep serving a stale cached copy.
   function loadWeights(name, onerror) {
-    loadScript(name + '?v=2', function () {
+    loadScript(name + '?v=3', function () {
       loadedWeights = name;
       initGPT();
     }, onerror);

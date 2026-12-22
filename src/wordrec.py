@@ -15,8 +15,11 @@ No new model is trained here: the letter recognizer is Track 4's
 / 88.11% canvas on the full EMNIST Letters test set, 5 epochs). Word
 accuracy is therefore bounded by per-letter accuracy: for a 5-letter
 word at 88.1% per letter, independent errors give ~0.881**5 = 53%
-whole-word accuracy even with PERFECT segmentation. The weak letters
-(L 67.4%, G 67.2%, Q 73.4%, I 77.0%) drag words containing them down
+whole-word accuracy even with PERFECT segmentation. That 53% is a
+theoretical bound, not a measurement: the measured whole-word
+accuracy is 50.0% (100/200 synthetic words; see
+benchmarks/word_results.json). The weak letters (canvas accuracy:
+L 67.4%, G 67.2%, Q 73.4%, I 77.0%) drag words containing them down
 further.
 That bound is the honest headline of this track, not a failure of the
 segmenter -- the evaluation below separates segmentation errors from
@@ -76,11 +79,36 @@ sys.path.insert(0, os.path.join(ROOT, "benchmarks"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 
-from run_emnist_letters import (  # noqa: E402
-    LetterCNN, N_CLASSES, LETTERS, _read_idx_images, _read_idx_labels,
-    transpose28, EMNIST_DIR, EMNIST_FILES)
-from run_cnn import downscale_14x14_3d  # noqa: E402
-from export_digit_model_aug import _to_uint8  # noqa: E402
+# The letter CNN and its helpers live outside src/ (benchmarks/ +
+# tools/), so copying src/ alone used to make even `import wordrec`
+# fail. Guard those imports: the module always imports, and only the
+# functions that actually need the missing pieces raise (see
+# _require_deps). With the full repo present nothing changes.
+try:
+    from run_emnist_letters import (  # noqa: E402
+        LetterCNN, N_CLASSES, LETTERS, _read_idx_images,
+        _read_idx_labels, transpose28, EMNIST_DIR, EMNIST_FILES)
+    from run_cnn import downscale_14x14_3d  # noqa: E402
+    from export_digit_model_aug import _to_uint8  # noqa: E402
+    _DEPS_ERROR = None
+except ImportError as _exc:  # benchmarks/ or tools/ not copied along
+    LetterCNN = N_CLASSES = LETTERS = None
+    _read_idx_images = _read_idx_labels = transpose28 = None
+    EMNIST_DIR = EMNIST_FILES = None
+    downscale_14x14_3d = _to_uint8 = None
+    _DEPS_ERROR = _exc
+
+
+def _require_deps():
+    """Raise a clear error if benchmarks/ + tools/ were not copied."""
+    if _DEPS_ERROR is not None:
+        raise ImportError(
+            "word recognition needs the full repo: src/wordrec.py "
+            "imports the letter CNN from benchmarks/run_emnist_letters.py, "
+            "benchmarks/run_cnn.py and tools/export_digit_model_aug.py, "
+            "which are missing here (src/ alone is not enough for the "
+            "word feature). Original error: %s" % (_DEPS_ERROR,)
+        ) from _DEPS_ERROR
 
 MODEL_JSON = os.path.join(ROOT, "data", "emnist_letter_model.json")
 SHAKESPEARE = os.path.join(ROOT, "data", "tiny_shakespeare.txt")
@@ -93,7 +121,8 @@ def load_letter_model():
     global LETTER_MODEL
     if LETTER_MODEL is not None:
         return LETTER_MODEL
-    with open(MODEL_JSON) as f:
+    _require_deps()
+    with open(MODEL_JSON, encoding="utf-8") as f:
         m = json.load(f)
     net = LetterCNN(conv_filters=m["conv_filters"],
                     hidden=m["hidden"], seed=m["seed"])
@@ -115,6 +144,7 @@ def load_emnist_test():
     load_emnist, but the train split is not loaded (the word benchmark
     only ever evaluates on held-out test letters).
     """
+    _require_deps()
     n_te, x_te = _read_idx_images(os.path.join(
         EMNIST_DIR, EMNIST_FILES[2]))
     _, y_te_raw = _read_idx_labels(os.path.join(
@@ -171,6 +201,12 @@ def compose_word(images, rng, gap_lo=2, gap_hi=6, vjitter=2):
     `segment_columns` is scored against.
     """
     n = len(images)
+    if n == 0:
+        raise ValueError("compose_word: images is empty")
+    if any(len(im) != 784 for im in images):
+        raise ValueError(
+            "compose_word: every image must be a flat 784-value "
+            "28x28 letter")
     # Lay out the cells first: offsets depend only on the sampled gaps,
     # so the final strip width is known before any pixel is pasted
     # (the row stride must be the final width from the start).
@@ -232,6 +268,10 @@ def column_ink(grid, width, height, threshold=10, ink_above=True):
     EMNIST convention. ink_above=False: ink is a dark pixel (value <
     threshold), the demo-canvas convention (black pen on white board).
     """
+    if width < 0 or height < 0 or len(grid) != width * height:
+        raise ValueError(
+            f"column_ink: grid has {len(grid)} values but "
+            f"width*height is {width}x{height}")
     ink = [False] * width
     for c in range(width):
         if ink_above:
@@ -254,6 +294,11 @@ def segment_columns(ink, merge_gap=1, min_width=2):
     Deterministic and exact -- demo/word.js implements the same steps
     in the same order.
     """
+    if merge_gap < 0 or min_width < 1:
+        raise ValueError(
+            f"segment_columns: merge_gap must be >= 0 and "
+            f"min_width >= 1, got merge_gap={merge_gap} "
+            f"min_width={min_width}")
     runs = []
     c = 0
     n = len(ink)
@@ -313,6 +358,14 @@ def segment_to_input(grid, width, height, x0, x1,
     jitter=False))) exactly (asserted in tests/test_words.py).
     Returns None when the segment has no ink.
     """
+    if len(grid) != width * height:
+        raise ValueError(
+            f"segment_to_input: grid has {len(grid)} values but "
+            f"width*height is {width}x{height}")
+    if not 0 <= x0 <= x1 < width:
+        raise ValueError(
+            f"segment_to_input: segment [{x0}, {x1}] is outside "
+            f"the grid width {width}")
     # Ink-bright float grid (canvas ink is dark, so invert it).
     if ink_above:
         g = [float(v) for v in grid]
@@ -349,6 +402,7 @@ def segment_to_input(grid, width, height, x0, x1,
             out[y * 28 + x] = _bilinear_grid(
                 g, width, height,
                 bcx + (x - 13.5) / scale, bcy + (y - 13.5) / scale)
+    _require_deps()
     flat3d = downscale_14x14_3d(_to_uint8(out))
     return [v for row in flat3d[0] for v in row]
 
@@ -382,4 +436,21 @@ def recognize_word(net, grid, width, height, threshold=10,
 
 def vec_to_3d(vec196):
     """Flat 196-vector -> [1][14][14], the LetterCNN input shape."""
+    if len(vec196) != 196:
+        raise ValueError(
+            f"vec_to_3d: expected 196 values, got {len(vec196)}")
     return [[list(vec196[r * 14:(r + 1) * 14]) for r in range(14)]]
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

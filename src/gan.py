@@ -9,9 +9,17 @@ that keep the exact same maths: FastDense (faster inner loops
 than Dense) and FastAdam (the same Adam update rule as
 optimizers.Adam, with flat list-comprehension updates instead of
 its recursive per-element walk, which costs seconds per step on
-a 256x784 layer). Pure-Python GAN training is heavy -- about
-2.7M multiply-adds per sample -- so these keep a short run
-inside a few minutes on a shared machine.
+a 256x784 layer -- an approximate timing from the development
+machine, with no machine/date recorded; machine-dependent).
+Pure-Python GAN training is heavy -- roughly 2.7M multiply-adds
+per sample as an order-of-magnitude estimate, not a measured
+count: one G+D forward pass alone is 226,304 + 200,960 =
+427,264 MACs, and a default training sample (one D step on real
++ fake plus one G step, forward and backward) is on the order
+of a few million MACs plus element-wise Adam/averaging work;
+the exact total depends on g_steps/d_steps and layer sizes --
+so these keep a short run inside a few minutes on a shared
+machine (likewise approximate and machine-dependent).
 
 The model (Goodfellow et al., 2014)
 -----------------------------------
@@ -60,7 +68,10 @@ import math
 import random
 from operator import mul
 
-from neuralnet import Dense, Activation, binary_cross_entropy
+try:
+    from .neuralnet import Dense, Activation, binary_cross_entropy
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from neuralnet import Dense, Activation, binary_cross_entropy
 
 __all__ = [
     "LeakyReLU",
@@ -78,15 +89,23 @@ __all__ = [
 # unchanged), but faster inner loops: C-level map(mul) for the forward
 # pass and row-wise list comprehensions for the backward pass, instead
 # of the generator expressions / nested index loops in Dense.
-# Pure-Python GAN training is heavy (about 2.7M multiply-adds per
-# sample); this roughly halves the wall-clock cost with identical
-# gradients and identical updates.
+# Pure-Python GAN training is heavy (roughly 2.7M multiply-adds per
+# sample as an order-of-magnitude estimate including forward and
+# backward passes -- see the module docstring for the basis; it is
+# not a measured count); this roughly halves the wall-clock cost
+# (approximate, development-machine timing with no machine/date
+# recorded; machine-dependent) with identical gradients and
+# identical updates.
 # ---------------------------------------------------------------------------
 
 class FastDense(Dense):
     """Dense layer, same maths as neuralnet.Dense, faster inner loops."""
 
     def forward(self, x):
+        if len(x) != self.in_size:
+            raise ValueError(
+                f"FastDense: expected {self.in_size} inputs, "
+                f"got {len(x)}")
         self.input = list(x)
         return [sum(map(mul, row, x)) + b
                 for row, b in zip(self.W, self.b)]
@@ -121,7 +140,9 @@ class FastDense(Dense):
 # (bias-corrected first/second moments, lr * m_hat / (sqrt(v_hat) + eps))
 # but with flat list-comprehension updates instead of the recursive
 # _map2 + lambda-per-element walk in optimizers.py, which costs
-# several seconds per step on a 256x784 layer. Same formula, same
+# several seconds per step on a 256x784 layer (approximate
+# development-machine timing; no machine/date recorded, and not
+# re-measured in the 2026-12-21 docstring audit). Same formula, same
 # trajectory for the same gradients -- only the loop is faster.
 # ---------------------------------------------------------------------------
 
@@ -434,7 +455,7 @@ class GAN:
                                     ("fc2", self.discriminator.fc2))
             },
         }
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         return path
 
@@ -448,7 +469,7 @@ class GAN:
         ones. Raises ValueError on an unknown format or a shape
         mismatch.
         """
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("format") != "gan-weights-v1":
             raise ValueError(f"{path}: unknown weights format "
@@ -606,3 +627,17 @@ class GAN:
                 print(f"  epoch {epoch}/{epochs}  "
                       f"D loss {d_epoch:.4f}  G loss {g_epoch:.4f}")
         return self.d_losses, self.g_losses
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

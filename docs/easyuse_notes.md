@@ -10,13 +10,16 @@
 > shipped and re-verified in a fresh-clone copy on 2026-12-21
 > (`benchmarks/use_ready_fresh_clone_2026-12-21.md` +
 > `benchmarks/registry_sweep_pushready_2026-12-21.md`: registry
-> **14/15** load+predict in a fresh clone — `gan-v6` and
+> **14/15** load+predict in a fresh clone (push ho chuka hai) — `gan-v6` and
 > `gpt-longrun` both load fresh-clone from their demo JS weights
 > (`demo/gan_v6_weights.js`, `demo/gpt_longrun_weights.js`; raw JSON
 > stays local-only). `src/nn.py` + `src/gan_v2.py` +
-> `data/gan_v2_model.json` teeno repo me hain, isliye gan-v6/
-> gan-v2 fresh clone me import hote hain aur 14/15 sach hai.
-> Only `gan` (v1) remains local-only/HF by design). The registry status
+> `data/gan_v2_model.json` teeno ab repo me hain, isliye 14/15
+> fresh clone ka sach hai. Only `gan` (v1) remains
+> local-only/HF by design). Push se pehle ki haalat (purani):
+> 21 Dec 2026 audit par GitHub clone 11/15 tha aur beech wali
+> simulation 12/15 thi — woh number ab laagu nahi hain.
+> The registry status
 > in §5 below (letters/words/gpt-long/gan-v2 "pending", letters
 > "still training", 347-test counts, github.io URL) is superseded
 > (test suite ab 590 tests / 45 files hai, 21 Dec 2026 static

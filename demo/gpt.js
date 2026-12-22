@@ -71,6 +71,36 @@
     return exps;
   }
 
+  // Nucleus (top-p) sampling, exactly as measured in the pilot
+  // (benchmarks/pilot_model_levers_2026_12_21.py): sort tokens by
+  // probability descending, keep the smallest set whose cumulative
+  // probability reaches topP (the token that crosses the line is
+  // kept), zero the rest, renormalise. topP null/0/>=1 = off.
+  function nucleusProbs(probs, topP) {
+    if (topP === null || topP === undefined || topP === 0 ||
+        topP >= 1) {
+      return probs;
+    }
+    if (!(topP > 0)) {
+      throw new Error("topP must be in (0, 1], got " + topP);
+    }
+    var order = probs.map(function (v, idx) { return idx; })
+      .sort(function (a, b) { return probs[b] - probs[a]; });
+    var keep = {}, cum = 0;
+    for (var i = 0; i < order.length; i++) {
+      keep[order[i]] = true;
+      cum += probs[order[i]];
+      if (cum >= topP) break;
+    }
+    var out = new Array(probs.length), total = 0;
+    for (var j = 0; j < probs.length; j++) {
+      out[j] = keep[j] ? probs[j] : 0;
+      total += out[j];
+    }
+    for (var k = 0; k < out.length; k++) out[k] /= total;
+    return out;
+  }
+
   function layerNorm(x, gamma, beta, eps) {
     var n = x.length, mean = 0;
     for (var i = 0; i < n; i++) mean += x[i];
@@ -306,6 +336,11 @@
     opts = opts || {};
     var temperature = (opts.temperature === undefined) ? 0.6 : opts.temperature;
     var topK = opts.topK || null;
+    // Default top-p 0.95 (pilot 21 Dec 2026: real-word 91.95%
+    // (2353/2559) vs 89.52% (2246/2509) bina top-p, T0.6, bina
+    // top-k; +2.43pp, SE ~1.2pp, pakka saboot nahi, text garbled).
+    // topP: null/0 band karne ke liye.
+    var topP = (opts.topP === undefined) ? 0.95 : opts.topP;
     var context = opts.context || this.cfg.block_size;
     var ids = promptIds.slice();
     for (var step = 0; step < nNew; step++) {
@@ -329,7 +364,8 @@
             if (!keep[j]) scaled[j] = -1e9;
           }
         }
-        var probs = softmax(scaled);
+        // Pilot wala kram: top-k mask (upar) -> softmax -> top-p.
+        var probs = nucleusProbs(softmax(scaled), topP);
         var r = Math.random(), cum = 0;
         nxt = next.length - 1;
         for (var p = 0; p < probs.length; p++) {
@@ -343,6 +379,7 @@
   };
 
   var api = { GPT: GPT, matmul: matmul, softmax: softmax,
+              nucleusProbs: nucleusProbs,
               layerNorm: layerNorm,
               positionalEncoding: positionalEncoding };
   if (typeof module !== "undefined" && module.exports) {

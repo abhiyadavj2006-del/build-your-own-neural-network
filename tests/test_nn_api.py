@@ -267,9 +267,9 @@ class TestRegistry(unittest.TestCase):
         # is present all 15 entries are checked; the whole test
         # never skips. ("gpt-longrun"/"gan-v6" load from the
         # in-repo demo JS weights, so no local raw JSON is
-        # needed. "gan-v2"'s weights + src/gan_v2.py -- also a
-        # "gan-v6" need -- ship in this repo, so a fresh clone
-        # load-checks 14 of 15 entries and skips only "gan".)
+        # needed. "gan-v2"'s weights + src/gan_v2.py landed on
+        # GitHub 21 Dec 2026, so a fresh clone load-checks it
+        # too -- 14/15, only "gan" v1 is local/HF.)
         checked = []
         self.assertIsInstance(load("mnist"), MLP)
         checked.append("mnist")
@@ -433,7 +433,7 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(len(letters), 3)
 
     def test_load_pending_raises_not_pretends(self):
-        # No entry is pending today (all 15 ready), but the
+        # No entry is pending today (all 12 ready), but the
         # mechanism must still refuse instead of pretending: flip
         # one entry to pending, check load() raises, restore it.
         entry = MODEL_REGISTRY["gan-v2"]

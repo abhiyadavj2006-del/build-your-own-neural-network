@@ -14,7 +14,9 @@ labels 1-26 (label-1 -> A-Z). NOTE: the task brief said 88,800 /
 (total 145,600), verified from the IDX headers (4,800/class train,
 800/class test) and from the EMNIST paper's Table 1.
 
-Download (NIST's direct per-file URLs 301-redirect to a landing page,
+Download size: the 4 .gz files total 35,923,448 bytes = 35.92 MB
+(first retrain only, then cached in data/emnist/). NIST's direct
+per-file URLs 301-redirect to a landing page,
 so the per-file download comes from the Hugging Face mirror
 Heliosoph/EMNIST, which re-hosts NIST's files):
     https://huggingface.co/datasets/Heliosoph/EMNIST/resolve/main/
@@ -70,6 +72,21 @@ What it does
 Pure Python standard library only. Run:
     python3 benchmarks/run_emnist_letters.py [--train N] [--epochs E]
     python3 benchmarks/run_emnist_letters.py --pace   # pace measurement
+
+WARNING (round 129 guard): the SHIPPED demo/letter_weights.js +
+data/emnist_letter_model.json + tools/emnist_letter_check_vectors.json
+are the 5-epoch model (88.45%) written by
+benchmarks/export_letters_cont5.py, but this script's default is
+3 epochs (87.79%) and a full default run saves over those shipped
+files. A shipped-saving run therefore needs the explicit
+--overwrite-shipped flag; without it the script stops before any
+training/download and writes nothing. Round 201: --quick /
+--no-resume / subset (train_n != 124,800) / seed != 42 runs also
+need the flag while the shipped 5-epoch checkpoint
+(data/emnist/letter_checkpoint.json, the cont5 source) or the full
+aug-cache exists, because save_checkpoint + the aug-cache write
+would otherwise overwrite them with no warning. --pace saves
+nothing and needs no flag.
 Takes roughly an hour for the default (124,800 images, 3 epochs);
 measure the pace first with --pace.
 """
@@ -77,6 +94,7 @@ measure the pace first with --pace.
 import argparse
 import array
 import gzip
+import hashlib
 import json
 import os
 import random
@@ -136,26 +154,246 @@ DEFAULTS = dict(train_n=N_TRAIN, test_n=N_TEST, epochs=3, lr=0.003,
 # EMNIST download + IDX parsing (stdlib only)
 # ---------------------------------------------------------------------------
 
+# Round 451 downloader guard (round 442 negative: pehle file maujood
+# hote hi bina jaanch skip ho jati thi aur download seedha dest par
+# likhta tha, isliye adhoori/corrupt cache har agli baar "already
+# present" maan li jati thi -- self-heal nahi tha). Ab src/nn.py ke
+# _download usool par: bytes pehle dest + ".part" par, validation ke
+# baad hi os.replace se asal jagah; corrupt/adhoori cache dobara
+# download hoti hai. Format jaanch: gzip magic, poora gzip khulna
+# (CRC se truncation/bit damage pakda jata hai), IDX magic/dims aur
+# official count/raw-size. Uske upar SHA-256 pin bhi hai
+# (EMNIST_SHA256, 21 Dec 2026): local maujood 4 .gz files (format
+# jaanch pass) se hash nikaal kar pin kiye gaye hain. IMAANDAAR
+# SEEMA: ye fresh download se verify NAHI hue hain -- Boss ke agle
+# fresh download par ye hash milne chahiye; agar mirror .gz ko
+# dobara pack kare (andar ka data wahi, gzip bytes alag) to
+# checksum mismatch par saaf error aayega aur pin taaza karna hoga.
+EMNIST_SHA256 = {
+    "emnist-letters-train-images-idx3-ubyte.gz":
+        "6288f418a917e007bf5fddb823a2dc7a5c6a35031401b93292a539cb12bd881f",
+    "emnist-letters-train-labels-idx1-ubyte.gz":
+        "9759af91ea6bccdf07a6040fd085861f2ec88e37f7c3f5760f6feb57106fbe5c",
+    "emnist-letters-test-images-idx3-ubyte.gz":
+        "50f0e93d75b99b463e9760b8345866f22587fa2c2fba472730a5ba09c693412d",
+    "emnist-letters-test-labels-idx1-ubyte.gz":
+        "924955c31fe7fd809b7303b5c0141282955f4b8390c74cdfd5d80435e0f4b4cb",
+}
+_EMNIST_EXPECTED = {
+    EMNIST_FILES[0]: ("images", N_TRAIN),
+    EMNIST_FILES[1]: ("labels", N_TRAIN),
+    EMNIST_FILES[2]: ("images", N_TEST),
+    EMNIST_FILES[3]: ("labels", N_TEST),
+}
+
+
+def _validate_emnist_gz(path, name, expected_n=None):
+    """EMNIST .gz file ki format jaanch; sahi ho to raw (khula hua)
+    size return, galat ho to saaf wajah ke saath ValueError.
+
+    Jaanch: gzip magic bytes, poora gzip stream khulna (gzip CRC
+    truncation/corruption pakadta hai), IDX magic, images ke liye
+    28x28 dims, official count (train 124,800 / test 20,800) aur
+    usi count se banta exact raw size. ``expected_n`` sirf scratch
+    test me chhoti nakli file jaanchne ke liye override hai; asal
+    download/cache raaste par hamesha official count lagta hai.
+    Checksum pin alag hai (_verify_emnist_checksum)."""
+    if name not in _EMNIST_EXPECTED:
+        raise ValueError(f"{name}: jaani-pehchani EMNIST file nahi hai")
+    kind, official_n = _EMNIST_EXPECTED[name]
+    if expected_n is None:
+        expected_n = official_n
+    if not os.path.isfile(path) or os.path.getsize(path) == 0:
+        raise ValueError(f"{name}: file gayab ya khaali hai ({path})")
+    with open(path, "rb") as f:
+        gzip_magic = f.read(2)
+    if gzip_magic != b"\x1f\x8b":
+        raise ValueError(
+            f"{name}: gzip magic nahi mila (mila {gzip_magic!r}) -- "
+            "ye .gz file nahi hai ya adhoori/badli hui hai")
+    header = b""
+    raw_len = 0
+    try:
+        with gzip.open(path, "rb") as f:
+            while True:
+                chunk = f.read(1024 * 1024)
+                if not chunk:
+                    break
+                if len(header) < 16:
+                    header += chunk[:16 - len(header)]
+                raw_len += len(chunk)
+    except Exception as exc:
+        raise ValueError(
+            f"{name}: gzip poora khul nahi raha (adhoori/corrupt "
+            f"file): {exc}") from exc
+    if kind == "images":
+        if len(header) < 16:
+            raise ValueError(f"{name}: IDX header adhoora hai "
+                             f"({raw_len} raw bytes)")
+        magic, n, rows, cols = struct.unpack(">IIII", header[:16])
+        if magic != 0x803:
+            raise ValueError(f"{name}: bad image IDX magic {magic:#x}")
+        if (rows, cols) != (28, 28):
+            raise ValueError(f"{name}: unexpected dims {(rows, cols)}, "
+                             "28x28 hona chahiye")
+        expected_raw = 16 + expected_n * 784
+    else:
+        if len(header) < 8:
+            raise ValueError(f"{name}: IDX header adhoora hai "
+                             f"({raw_len} raw bytes)")
+        magic, n = struct.unpack(">II", header[:8])
+        if magic != 0x801:
+            raise ValueError(f"{name}: bad label IDX magic {magic:#x}")
+        expected_raw = 8 + expected_n
+    if n != expected_n:
+        raise ValueError(f"{name}: count {n:,}, expected "
+                         f"{expected_n:,} (official EMNIST Letters)")
+    if raw_len != expected_raw:
+        raise ValueError(f"{name}: raw size {raw_len:,} bytes, "
+                         f"expected {expected_raw:,}")
+    return raw_len
+
+
+def _sha256_file(path):
+    """File ka SHA-256 hex digest, ya None agar padh na sakein."""
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(1024 * 256)
+                if not chunk:
+                    break
+                h.update(chunk)
+    except OSError:
+        return None
+    return h.hexdigest()
+
+
+def _verify_emnist_checksum(path, name):
+    """Pinned SHA-256 se milao; mismatch par saaf ValueError.
+
+    Cache aur nayi download dono par lagta hai: sahi-format wala
+    badla hua data bhi ab accept nahi hoga."""
+    want = EMNIST_SHA256.get(name)
+    if want is None:
+        raise ValueError(f"{name}: jaani-pehchani EMNIST file nahi hai")
+    got = _sha256_file(path)
+    if got != want:
+        raise ValueError(
+            f"{name}: sha256 checksum mismatch -- expected {want}, "
+            f"got {got} ({path}); file accept nahi ki gayi")
+    return got
+
+
+def _remove_quietly(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def _install_emnist_part(part, dest, name, expected_n=None):
+    """``.part`` file validate karke hi ``dest`` par lagao.
+
+    Validation fail ho to .part saaf ho jati hai, dest achhoota
+    rehta hai (adhoori file asal file kabhi nahi banti) aur
+    ValueError saaf wajah ke saath uthta hai."""
+    try:
+        _validate_emnist_gz(part, name, expected_n=expected_n)
+        if expected_n is None:
+            # Asal download raasta: pin bhi milna chahiye. Scratch
+            # test (expected_n override) nakli chhoti file use karta
+            # hai, wahan pin laagu nahi hota.
+            _verify_emnist_checksum(part, name)
+    except Exception:
+        _remove_quietly(part)
+        raise
+    os.replace(part, dest)
+    return dest
+
+
 def download_emnist():
-    """Fetch the 4 EMNIST Letters .gz files unless already on disk."""
+    """Fetch the 4 EMNIST Letters .gz files (35.92 MB total),
+    self-healing a corrupt/incomplete cache file.
+
+    Maujooda file sirf tab rakhi jati hai jab _validate_emnist_gz
+    use pass kare; kharab/adhoori cache dobara download hoti hai
+    (purani file tab tak jagah par rehti hai jab tak nayi validated
+    file os.replace se na aa jaye). Download dest + ".part" par
+    hota hai, isliye beech me ruka download asal file kabhi kharab
+    nahi karta. Format jaanch ke saath SHA-256 pin (EMNIST_SHA256)
+    bhi lagta hai; pin local files se liya gaya hai, fresh
+    download par verify hona baaki hai (seema upar likhi hai)."""
     os.makedirs(EMNIST_DIR, exist_ok=True)
+    missing = [n for n in EMNIST_FILES
+               if not os.path.exists(os.path.join(EMNIST_DIR, n))]
+    if missing:
+        print(f"  EMNIST download: {len(missing)} file(s) missing -- "
+              "poora set 35.92 MB hai (first retrain only, phir cache)")
     for name in EMNIST_FILES:
         dest = os.path.join(EMNIST_DIR, name)
+        part = dest + ".part"
         if os.path.exists(dest):
-            print(f"  EMNIST already present: {name} "
-                  f"({os.path.getsize(dest):,} bytes)")
-            continue
+            try:
+                _validate_emnist_gz(dest, name)
+                _verify_emnist_checksum(dest, name)
+            except ValueError as exc:
+                print(f"  EMNIST cache kharab/adhoori hai: {exc}")
+                print("  dobara download kar raha hu (nayi validated "
+                      "file aane par hi purani badlegi) ...")
+            else:
+                _remove_quietly(part)  # purani ruki hui .part saaf
+                print(f"  EMNIST already present (validated): {name} "
+                      f"({os.path.getsize(dest):,} bytes)")
+                continue
         url = HF_MIRROR + name
         print(f"  downloading {url}")
         t0 = time.time()
-        req = urllib.request.Request(
-            url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=300) as resp:
-            data = resp.read()
-        with open(dest, "wb") as f:
-            f.write(data)
-        print(f"  downloaded {len(data):,} bytes in {time.time() - t0:.1f}s"
-              f" -> {dest}")
+        written = 0
+        try:
+            req = urllib.request.Request(
+                url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                headers = getattr(resp, "headers", None)
+                expected = (headers.get("Content-Length")
+                            if headers else None)
+                expected = int(expected) if expected else None
+                with open(part, "wb") as f:
+                    while True:
+                        chunk = resp.read(1024 * 256)
+                        if not chunk:
+                            break
+                        f.write(chunk)
+                        written += len(chunk)
+                    f.flush()
+                    os.fsync(f.fileno())
+            if expected is not None and written != expected:
+                raise IOError(f"incomplete transfer: {written:,} of "
+                              f"{expected:,} bytes aaye")
+            _install_emnist_part(part, dest, name)
+        except KeyboardInterrupt:
+            _remove_quietly(part)
+            print(f"  EMNIST download roka gaya (Ctrl-C): {name}; "
+                  "adhoori .part file saaf kar di -- dobara chalane "
+                  "par download phir se hoga.")
+            raise
+        except Exception as exc:
+            _remove_quietly(part)
+            raise RuntimeError(
+                f"EMNIST download nahi ho paya ({url} -> {dest}): "
+                f"{exc}\n"
+                "  Internet check karke dobara chalao; adhoori "
+                "(.part) file saaf kar di gayi hai aur asal file par "
+                "kuch nahi likha gaya, isliye agli baar download "
+                "saaf-suthra phir se hoga. Agar purani cache kharab "
+                "thi to woh bhi agli baar khud dobara download hogi "
+                "-- haath se kuch delete karne ki zaroorat nahi.\n"
+                "  (EMNIST download failed or failed validation; "
+                "check your internet and run again -- the partial "
+                "file was cleaned up and any corrupt cached file "
+                "will be re-downloaded automatically.)") from exc
+        print(f"  downloaded {written:,} bytes in {time.time() - t0:.1f}s"
+              f" -> {dest} (validated)")
     return EMNIST_DIR
 
 
@@ -596,7 +834,7 @@ if (typeof module !== 'undefined' && module.exports) {{
   module.exports = {{ LETTER_WEIGHTS, LETTER_MODEL_INFO }};
 }}
 """
-    with open(path, "w") as f:
+    with open(path, "w", newline="\n") as f:
         f.write(js)
 
 
@@ -935,10 +1173,16 @@ def pace():
 
 
 def main():
-    ap = argparse.ArgumentParser(description="EMNIST Letters CNN "
-                                             "(stdlib only)")
+    ap = argparse.ArgumentParser(
+        description="EMNIST Letters CNN (stdlib only). WARNING: "
+                    "shipped demo/letter_weights.js is the 5-epoch "
+                    "model from benchmarks/export_letters_cont5.py; "
+                    "a full default (3-epoch) run overwrites it and "
+                    "needs --overwrite-shipped.")
     ap.add_argument("--quick", action="store_true",
-                    help="smoke run: 200 train / 100 test, 1 epoch")
+                    help="smoke run: 200 train / 100 test, 1 epoch; "
+                         "needs --overwrite-shipped while the shipped "
+                         "checkpoint/aug-cache exists (round 201)")
     ap.add_argument("--pace", action="store_true",
                     help="pace measurement only: augment + train 2,000 "
                          "images, 1 epoch, print projections, save nothing")
@@ -949,8 +1193,93 @@ def main():
     ap.add_argument("--batch-size", type=int, default=DEFAULTS["batch_size"])
     ap.add_argument("--seed", type=int, default=SEED)
     ap.add_argument("--no-resume", action="store_true",
-                    help="ignore any existing checkpoint, start fresh")
+                    help="ignore any existing checkpoint, start fresh; "
+                         "needs --overwrite-shipped while the shipped "
+                         "checkpoint/aug-cache exists (round 201)")
+    ap.add_argument(
+        "--overwrite-shipped", action="store_true",
+        help="lazmi shipped-saving run ke liye: shipped "
+             "demo/letter_weights.js + data/emnist_letter_model.json "
+             "+ tools/emnist_letter_check_vectors.json (5-epoch, "
+             "asal generator benchmarks/export_letters_cont5.py) "
+             "overwrite karne ki saaf ijaazat; bina flag full "
+             "default run ruk jata hai. Round 201: --quick/"
+             "--no-resume/subset/seed!=42 run ke liye bhi lazmi "
+             "jab shipped 5-epoch checkpoint "
+             "(data/emnist/letter_checkpoint.json) ya full "
+             "aug-cache maujood ho, warna woh bina chetaavni "
+             "overwrite ho jayenge")
     args = ap.parse_args()
+    # Round 129 guard: a run that would actually save the shipped
+    # artifacts (full data + default 3 epochs, the exact full_run
+    # condition in run()) is blocked without the flag. Round 201
+    # adds the checkpoint/aug-cache guard below: --quick/--pace/
+    # subset runs save no shipped model, but save_checkpoint and
+    # the aug-cache write were unconditional.
+    shipped_saving = (not args.quick and not args.pace
+                      and args.train_n >= N_TRAIN
+                      and args.test_n >= N_TEST
+                      and args.epochs == DEFAULTS["epochs"])
+    if shipped_saving and not args.overwrite_shipped:
+        print(
+            "WARNING: ye full default (3-epoch) run SHIPPED "
+            "demo/letter_weights.js, data/emnist_letter_model.json "
+            "aur tools/emnist_letter_check_vectors.json overwrite "
+            "karega.\n"
+            "Shipped files 5-epoch model (88.45%) hain, asal "
+            "generator benchmarks/export_letters_cont5.py hai "
+            "(shipped header me 5 epochs likha hai); is default "
+            "run ke 3-epoch weights 87.79% wale hain, demo ke "
+            "numbers badal jayenge. Saath me "
+            "benchmarks/emnist_letter_results.json bhi overwrite "
+            "hoga.\n"
+            "Agar sach me overwrite karna hai to saaf taur par "
+            "--overwrite-shipped flag ke saath chalao. "
+            "(--pace kuch save nahi karta; --quick/subset par "
+            "neeche wala checkpoint guard hai.)\n"
+            "Bina flag: training/download shuru nahi hua, kuch "
+            "nahi likha gaya.",
+            file=sys.stderr)
+        return 2
+    # Round 201 guard (round 196 HIGH gap): run() calls
+    # save_checkpoint(CHECKPOINT) after every epoch and
+    # build_augmented_set rewrites the aug-cache whenever
+    # train_n/seed do not match it -- so a --quick (200 images,
+    # resume=False), --no-resume, subset or seed!=42 run would
+    # overwrite the shipped 5-epoch checkpoint (the cont5 source)
+    # and/or the full aug-cache with no warning, even though it
+    # saves no shipped model. Block it before any download/
+    # training/cache write while that shipped state exists.
+    # --pace saves nothing, so it stays unguarded.
+    effective_train_n = 200 if args.quick else args.train_n
+    checkpoint_risk = (not args.pace
+                       and (args.quick or args.no_resume
+                            or effective_train_n != N_TRAIN
+                            or args.seed != SEED))
+    shipped_state = [p for p in (CHECKPOINT, AUG_CACHE, AUG_LABELS,
+                                 AUG_META) if os.path.exists(p)]
+    if checkpoint_risk and shipped_state \
+            and not args.overwrite_shipped:
+        print(
+            "WARNING: ye run (--quick/--no-resume/subset/"
+            "seed!=42) SHIPPED checkpoint/aug-cache overwrite "
+            "karega: "
+            + ", ".join(os.path.relpath(p, ROOT)
+                        for p in shipped_state) + ".\n"
+            "data/emnist/letter_checkpoint.json 5-epoch shipped "
+            "checkpoint hai (export_letters_cont5 ka source); "
+            "save_checkpoint har epoch unconditional hai aur "
+            "aug-cache train_n/seed mismatch par dobara likhta "
+            "hai, isliye chhota/badla run dono ko bina chetaavni "
+            "khatm kar dega.\n"
+            "Agar sach me overwrite karna hai to saaf taur par "
+            "--overwrite-shipped flag ke saath chalao. "
+            "(--pace kuch save nahi karta, uspar ye guard nahi "
+            "hai.)\n"
+            "Bina flag: training/download shuru nahi hua, kuch "
+            "nahi likha gaya.",
+            file=sys.stderr)
+        return 2
     if args.pace:
         pace()
     elif args.quick:
@@ -964,4 +1293,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

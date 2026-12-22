@@ -76,10 +76,25 @@ backward pass alongside the discriminator gradient.
 Training matches the diagD balance point: lr_g 2e-4, lr_d 1e-4,
 beta1=0.5, label smoothing 0.1, critic_weight 0.0 (CE critic OFF).
 
+Shipped full run (60,000 images, 10 epochs, batch_size=32, seed 42,
+fm_weight=0.25, lr_d=1e-4): conditional accuracy 198/200 = 99.0%
+on the frozen critic whose features training optimised (partly
+teaching to the test); on 1,000 fresh samples independent
+classifiers score MLP 97.0% (970/1,000) / CNN 96.2% (962/1,000).
+Honest negative: the discriminator stayed collapsed (mean
+P(real) 0.455 on real images, 0.431 on fakes), so digit identity
+came from feature matching, not the adversarial game -- see
+src/nn.py ImageGenV6 for the full caveats.
+
 Example
 -------
     from gan_v6 import GANv6, compute_class_centroids
-    gan = GANv6(fm_weight=0.1)
+    gan = GANv6(fm_weight=0.25, lr_d=1e-4)
+    # Shipped full-run config, passed explicitly above. The
+    # constructor defaults are DIFFERENT: fm_weight=0.1 and
+    # lr=2e-4 with lr_g/lr_d=None, i.e. lr_g=lr_d=2e-4 -- so a
+    # bare GANv6() does NOT reproduce the shipped fm_weight=0.25 /
+    # lr_d=1e-4 run (see src/nn.py ImageGenV6 for the caveats).
     gan.set_centroids(compute_class_centroids(gan.critic, X, y))
     gan.train(X_raw_uint8, epochs=3, batch_size=32)
     print(gan.d_losses, gan.g_losses, gan.fm_losses)
@@ -89,12 +104,20 @@ import json
 import math
 import os
 
-from gan_v2 import BatchedAdam
-from gan_v4 import _bce, _sigmoid_flat
-from gan_v5 import (DEFAULT_CRITIC_PATH, FrozenDigitCritic, GANv5,
-                    Generator5, _flatten3d, _relu3d, _relu3d_backward,
-                    _unflatten3d, downscale_14_to_28_grad,
-                    downscale_28_to_14, matmul_backend)
+try:
+    from .gan_v2 import BatchedAdam
+    from .gan_v4 import _bce, _sigmoid_flat
+    from .gan_v5 import (DEFAULT_CRITIC_PATH, FrozenDigitCritic, GANv5,
+                        Generator5, _flatten3d, _relu3d, _relu3d_backward,
+                        _unflatten3d, downscale_14_to_28_grad,
+                        downscale_28_to_14, matmul_backend)
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from gan_v2 import BatchedAdam
+    from gan_v4 import _bce, _sigmoid_flat
+    from gan_v5 import (DEFAULT_CRITIC_PATH, FrozenDigitCritic, GANv5,
+                        Generator5, _flatten3d, _relu3d, _relu3d_backward,
+                        _unflatten3d, downscale_14_to_28_grad,
+                        downscale_28_to_14, matmul_backend)
 
 __all__ = [
     "GANv6",
@@ -191,6 +214,11 @@ class GANv6(GANv5):
     generator is conditional (z + one-hot target digit) and its
     loss is BCE(fool D) + fm_weight * MSE(features(fake), mu_target).
     critic_weight is always 0.0 (the CE term is falsified).
+
+    Defaults are NOT the shipped full-run config: fm_weight=0.1
+    (shipped 0.25) and lr=2e-4 with lr_g/lr_d=None, i.e.
+    lr_g=lr_d=2e-4 (shipped lr_d=1e-4). Pass
+    ``GANv6(fm_weight=0.25, lr_d=1e-4)`` for the shipped values.
     """
 
     def __init__(self, latent_dim=100, seed=42, lr=2e-4, alpha=0.2,
@@ -272,13 +300,13 @@ class GANv6(GANv5):
                        "b": list(self.discriminator.fc.b)},
             },
         }
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         return path
 
     @classmethod
     def load_weights(cls, path):
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("format") != "gan-v6-weights-v1":
             raise ValueError(f"{path}: unknown weights format "
@@ -371,3 +399,17 @@ class GANv6(GANv5):
             label_smoothing=label_smoothing, lr_g=lr_g, lr_d=lr_d,
             callback=callback, mid_state=mid_state,
             batch_callback=batch_callback)
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

@@ -9,7 +9,11 @@ Why the reference is slow
 --------------------------
 ``neuralnet.matmul`` walks nested lists with an i,k,j loop. Every inner
 step does several list-index operations and one float multiply-add in
-bytecode, so a 500x500 multiply costs tens of seconds.
+bytecode, so a 500x500 multiply costs tens of seconds (an
+order-of-magnitude timing observed on the development machine;
+the machine and date were not recorded with the claim, so treat
+it as approximate and machine-dependent, not a benchmark result
+-- re-measure with ``benchmarks/speed_bench.py``).
 
 What this module does differently
 ---------------------------------
@@ -27,8 +31,11 @@ What this module does differently
     product itself is ``sum(map(operator.mul, row_a, row_b))`` -- the
     multiply and the add run in C, not in bytecode. That is where the
     speedup comes from: roughly 1.4x-2x on 200x200 and 500x500
-    multiplies on this machine (see ``benchmarks/speed_bench.py`` for
-    measured numbers -- they vary with machine load).
+    multiplies on the development machine (which machine and what
+    date were not recorded with this claim, and it was not
+    re-measured in the 2026-12-21 docstring audit -- approximate
+    and machine-dependent; see ``benchmarks/speed_bench.py`` to
+    measure on your machine -- numbers vary with machine load).
 4.  **im2col.** A 2D convolution is rewritten as a single matmul: the
     input is unfolded into a patch matrix (one column per output
     position) and the kernels become the rows of a weight matrix.
@@ -44,7 +51,10 @@ result to within floating-point rounding, **not** bit-identical: the
 dot products here go through the built-in ``sum()``, which since
 Python 3.12 uses compensated (Neumaier) summation, while the reference
 accumulates naively. On a 200x200 multiply the largest difference
-observed is ~2e-14, far below any tolerance that matters. The one
+observed is ~2e-14 (the input/seed for that observation was not
+recorded, and the ~1e-13 figures in the function docstrings below
+are likewise observed orders of magnitude, not proven bounds),
+far below any tolerance that matters. The one
 exception is :func:`flat_matmul_ikj`, which keeps the reference's
 exact accumulation order and *is* bit-identical -- at the cost of
 being slower than the reference, so it is kept only for cases where
@@ -205,7 +215,9 @@ def flat_matmul_ikj(A, B):
     Same flat storage and zero-skip as ``neuralnet.matmul``, so the
     result is *bit-identical* to the reference. It is kept for cases
     where exact reproducibility matters more than speed -- measured
-    slower than the reference (index arithmetic costs more than the
+    slower than the reference on the development machine (machine
+    and date not recorded with the claim; approximate and
+    machine-dependent -- index arithmetic costs more than the
     nested list's row references), so prefer :func:`flat_matmul`.
     """
     m, k = A.rows, A.cols
@@ -383,3 +395,17 @@ def conv2d_im2col(conv, x):
               for j in range(out_w)]
              for i in range(out_h)]
             for f in range(conv.out_channels)]
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

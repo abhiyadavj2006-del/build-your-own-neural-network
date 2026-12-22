@@ -55,7 +55,7 @@ def train_xor(epochs=5000, lr=1.0, seed=42, verbose=True):
             p = net.predict_proba(x)[0]
             print(f"    {x} -> {p:.4f}  (true {int(t[0])}, "
                   f"predicted {1 if p >= 0.5 else 0})")
-        print(f"  XOR accuracy: {acc * 100:.1f}% ({int(acc * 4)}/4)")
+        print(f"  XOR accuracy: {acc * 100:.1f}% ({round(acc * 4)}/4)")
     return net, acc
 
 
@@ -66,7 +66,7 @@ def train_xor(epochs=5000, lr=1.0, seed=42, verbose=True):
 def load_iris(path=IRIS_CSV):
     """Read data/iris.csv -> (X, y) with y as integer class labels."""
     X, y = [], []
-    with open(path, newline="") as f:
+    with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             X.append([float(row["sepal_length"]), float(row["sepal_width"]),
                       float(row["petal_length"]), float(row["petal_width"])])
@@ -109,6 +109,11 @@ def stratified_split(X, y, test_per_class=10):
 
 
 def one_hot(label, n_classes=3):
+    if (not isinstance(label, int) or isinstance(label, bool)
+            or not 0 <= label < n_classes):
+        raise ValueError(
+            f"one_hot: label must be an integer in "
+            f"[0, {n_classes}), got {label!r}")
     vec = [0.0] * n_classes
     vec[label] = 1.0
     return vec
@@ -116,6 +121,10 @@ def one_hot(label, n_classes=3):
 
 def confusion_matrix(net, X, y, n_classes=3):
     """rows = true class, columns = predicted class."""
+    if len(X) != len(y):
+        raise ValueError(
+            f"confusion_matrix: X has {len(X)} samples but y has "
+            f"{len(y)} -- they must match")
     cm = [[0] * n_classes for _ in range(n_classes)]
     for x, t in zip(X, y):
         cm[t][net.predict(x)] += 1
@@ -141,10 +150,12 @@ def train_iris(epochs=300, lr=0.5, seed=42, verbose=True):
     train_acc = net.accuracy(Xtr_n, ytr)
     test_acc = net.accuracy(Xte_n, yte)
     if verbose:
+        # round(), not int(): count-from-accuracy truncates in float
+        # (int(0.57 * 100) == 56), printing a count against its own %.
         print(f"  train accuracy: {train_acc * 100:.1f}% "
-              f"({int(train_acc * len(ytr))}/{len(ytr)})")
+              f"({round(train_acc * len(ytr))}/{len(ytr)})")
         print(f"  test  accuracy: {test_acc * 100:.1f}% "
-              f"({int(test_acc * len(yte))}/{len(yte)})")
+              f"({round(test_acc * len(yte))}/{len(yte)})")
         cm = confusion_matrix(net, Xte_n, yte)
         print("  confusion matrix (rows=true, cols=predicted):")
         print("           " + "  ".join(f"{s[:4]:>4}" for s in SPECIES))
@@ -158,6 +169,15 @@ def train_iris(epochs=300, lr=0.5, seed=42, verbose=True):
 # ---------------------------------------------------------------------------
 
 def main():
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    if sys.argv[1:]:
+        print(__doc__.strip(), file=sys.stderr)
+        print("\nUsage: python3 src/train.py"
+              "  # trains XOR and Iris and prints the results;"
+              " no arguments", file=sys.stderr)
+        return 2
     print("=" * 60)
     print("Build Your Own Neural Network -- training from scratch")
     print("=" * 60)
@@ -173,4 +193,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

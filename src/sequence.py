@@ -512,7 +512,8 @@ class TransformerEncoderBlock:
     attention, including the two residual (skip) connections.
     """
 
-    def __init__(self, d_model, num_heads, d_ff, seed=42, max_len=512):
+    def __init__(self, d_model, num_heads, d_ff, seed=42, max_len=512,
+                 dropout_p=0.0, dropout_rng=None):
         self.d_model = d_model
         self.num_heads = num_heads
         self.d_ff = d_ff
@@ -520,6 +521,17 @@ class TransformerEncoderBlock:
         self.attn = MultiHeadAttention(d_model, num_heads, seed=seed + 1)
         self.ln1 = LayerNorm(d_model)
         self.ln2 = LayerNorm(d_model)
+        # Dropout (default off: p=0.0 reproduces the old behaviour
+        # exactly). When training and p > 0, the attention output and
+        # the FFN output are masked (inverted dropout) before their
+        # residual adds; the masks are cached so backward() applies
+        # the same mask to the gradient entering each sublayer.
+        # ``dropout_rng`` is a dedicated random.Random: dropout draws
+        # never touch any other RNG stream (batch sampling, init).
+        self.dropout_p = dropout_p
+        self.dropout_rng = dropout_rng
+        self.training = True
+        self._drop_masks = None  # (attn masks, ffn masks) per token
         lim1 = math.sqrt(6.0 / (d_model + d_ff))
         lim2 = math.sqrt(6.0 / (d_ff + d_model))
         self.W1 = [[rng.uniform(-lim1, lim1) for _ in range(d_model)]
@@ -563,6 +575,35 @@ class TransformerEncoderBlock:
             self.grad_b1[r] += g
         return vecmat(dh, self.W1)
 
+    def _dropout(self, vecs):
+        """Inverted dropout on a list of vectors (training only).
+
+        Returns (dropped, masks): each mask entry is 0.0 (dropped) or
+        1/(1-p) (kept), so E[dropped] == vecs. With p == 0.0 returns
+        the input unchanged and masks of None (no RNG drawn).
+        """
+        p = self.dropout_p
+        if p <= 0.0 or not self.training:
+            return vecs, None
+        if self.dropout_rng is None:
+            self.dropout_rng = random.Random(1234)
+        keep = 1.0 / (1.0 - p)
+        dropped = []
+        masks = []
+        for v in vecs:
+            m = [0.0 if self.dropout_rng.random() < p else keep
+                 for _ in range(len(v))]
+            masks.append(m)
+            dropped.append([a * b for a, b in zip(v, m)])
+        return dropped, masks
+
+    @staticmethod
+    def _apply_mask(vecs, masks):
+        """Multiply each vector by its cached dropout mask (backward)."""
+        if masks is None:
+            return vecs
+        return [[a * b for a, b in zip(v, m)] for v, m in zip(vecs, masks)]
+
     # -- the block ----------------------------------------------------------
     def forward(self, x, causal=False):
         """x: list of T vectors (d_model) -> list of T vectors."""
@@ -578,30 +619,39 @@ class TransformerEncoderBlock:
                     f"{self.d_model}, got {len(row)}")
         x_pe = [vec_add(x[t], self.pe[t]) for t in range(T)]
         attn_out = self.attn.forward(x_pe, causal=causal)
-        r1 = [vec_add(a, b) for a, b in zip(x_pe, attn_out)]
+        attn_drop, m1 = self._dropout(attn_out)
+        r1 = [vec_add(a, b) for a, b in zip(x_pe, attn_drop)]
         self.ln1.begin_pass()
         n1 = [self.ln1.forward(v) for v in r1]
         self.ffn_cache = []
         ffn_out = [self._ffn_forward(v) for v in n1]
-        r2 = [vec_add(a, b) for a, b in zip(n1, ffn_out)]
+        ffn_drop, m2 = self._dropout(ffn_out)
+        r2 = [vec_add(a, b) for a, b in zip(n1, ffn_drop)]
         self.ln2.begin_pass()
         out = [self.ln2.forward(v) for v in r2]
         self.cache = (x_pe, n1)
+        self._drop_masks = (m1, m2)
         return out
 
     def backward(self, dout):
         """dout: [T][d_model] -> dL/dx: [T][d_model]."""
         x_pe, n1 = self.cache
-        # out = LN2(r2), r2 = n1 + ffn(n1)
+        m1, m2 = self._drop_masks if self._drop_masks is not None \
+            else (None, None)
+        # out = LN2(r2), r2 = n1 + drop(ffn(n1)): the gradient entering
+        # the FFN is masked (residual branch passes d_r2 unchanged).
         self.ln2.rewind()
         d_r2 = [self.ln2.backward(d) for d in dout]
         d_ffn = [self._ffn_backward(d, c)
-                 for d, c in zip(d_r2, self.ffn_cache)]
+                 for d, c in zip(self._apply_mask(d_r2, m2),
+                                 self.ffn_cache)]
         d_n1 = [vec_add(a, b) for a, b in zip(d_r2, d_ffn)]
-        # n1 = LN1(r1), r1 = x_pe + attn(x_pe)
+        # n1 = LN1(r1), r1 = x_pe + drop(attn(x_pe)): same masking
+        # for the gradient entering attention.
         self.ln1.rewind()
         d_r1 = [self.ln1.backward(d) for d in d_n1]
-        d_xpe_attn = self.attn.backward(d_r1)
+        d_xpe_attn = self.attn.backward(
+            self._apply_mask(d_r1, m1))
         # residual: x_pe reaches the output both through attention
         # and straight down the skip connection
         return [vec_add(a, b) for a, b in zip(d_xpe_attn, d_r1)]
@@ -632,3 +682,17 @@ class TransformerEncoderBlock:
             for j in range(self.d_ff):
                 self.W2[r][j] -= lr * self.grad_W2[r][j]
             self.b2[r] -= lr * self.grad_b2[r]
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

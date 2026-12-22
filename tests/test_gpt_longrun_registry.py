@@ -13,11 +13,11 @@ that JS file first with the standard library only (the gan-v6
 pattern), falling back to the local raw JSON only if the JS
 file is missing; .weights_source records which file was read.
 
-Parity pinned here (measured 2026-12-21, see
-benchmarks/gpt_longrun_registry_2026-12-21.md): the JS export is
-NOT rounded or quantized -- every numeric leaf is bit-exact vs
-the local raw JSON (max abs diff 0.0), logits are identical and
-same-seed generations are character-identical. The fresh-clone
+Parity pinned here: the JS export is rounded to 5 decimal places
+(21 Dec 2026 pilot, benchmarks/improvement_model_levers_2026-12-21.md)
+-- every numeric leaf is within 5e-6 of the local raw JSON, logits
+within 2e-3 (measured 6.6e-4 on the test prompt), and same-seed
+generations were character-identical in the checks run. The fresh-clone
 test copies only the minimal repo files (8 src/*.py modules +
 the demo JS; no data/ at all, so neither the raw JSON nor the
 corpus) to a temp dir and loads + generates there in a
@@ -119,7 +119,7 @@ class TestGptLongrunRegistryEntry(unittest.TestCase):
         self.assertIn("not statistically significant",
                       entry["measured"])
         self.assertIn("garbled", entry["measured"])
-        self.assertIn("bit-exact", entry["measured"])
+        self.assertIn("rounded to 5 decimal", entry["measured"])
 
     def test_list_models_shows_fresh_clone_status(self):
         rows = {r["name"]: r for r in list_models()}
@@ -130,14 +130,12 @@ class TestGptLongrunRegistryEntry(unittest.TestCase):
         self.assertIn("demo/gpt_longrun_weights.js",
                       rows["gpt-longrun"]["fresh_clone"])
         # The one remaining local-only entry still says so;
-        # gan-v2 ships in the repo now.
+        # gan-v2 landed on GitHub 21 Dec 2026 (repo files only).
         self.assertIn("local-only", rows["gan"]["fresh_clone"])
         self.assertTrue(
             rows["gan-v2"]["fresh_clone"].startswith(
                 "repo files only"),
             rows["gan-v2"]["fresh_clone"])
-        self.assertIn("data/gan_v2_model.json",
-                      rows["gan-v2"]["fresh_clone"])
 
 
 class TestLoadGptLongrun(unittest.TestCase):
@@ -206,14 +204,14 @@ class TestLoadGptLongrun(unittest.TestCase):
                      "local raw JSON not present (fresh clone): "
                      "parity vs demo JS cannot be re-measured")
 class TestParityWithLocalRawJson(unittest.TestCase):
-    """JS-loaded model == raw-JSON-loaded model, exactly."""
+    """JS-loaded (5-decimal rounded) model ~= raw-JSON model."""
 
     @classmethod
     def setUpClass(cls):
         cls.js_model = load("gpt-longrun")
         cls.raw_model = Text.load(RAW_JSON)
 
-    def test_weights_bit_exact(self):
+    def test_weights_within_rounding(self):
         with open(DEMO_JS, encoding="utf-8") as f:
             js_data, js_chars = nn_module._parse_gpt_weights_js(
                 f.read(), DEMO_JS)
@@ -221,15 +219,16 @@ class TestParityWithLocalRawJson(unittest.TestCase):
             raw_data = json.load(f)
         # The JS export's only extra key is the parameter count.
         self.assertEqual(js_data.pop("num_parameters"), 107453)
-        self.assertEqual(_max_numeric_diff(js_data, raw_data), 0.0)
+        self.assertLessEqual(
+            _max_numeric_diff(js_data, raw_data), 5e-6)
         self.assertEqual(js_chars, self.raw_model.tok.chars)
 
-    def test_logits_identical(self):
+    def test_logits_within_rounding(self):
         ids = self.js_model.tok.encode(PROMPT)
         js_logits = self.js_model.model.forward(ids)
         raw_logits = self.raw_model.model.forward(ids)
-        self.assertEqual(_max_numeric_diff(js_logits, raw_logits),
-                         0.0)
+        self.assertLessEqual(
+            _max_numeric_diff(js_logits, raw_logits), 2e-3)
 
     def test_generations_identical(self):
         for temperature in (0.8, 0):

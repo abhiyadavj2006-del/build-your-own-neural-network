@@ -50,6 +50,14 @@ def _zeros_4d(a, b, c, d):
             for _ in range(a)]
 
 
+def _positive_int(value, where):
+    if (not isinstance(value, int) or isinstance(value, bool)
+            or value < 1):
+        raise ValueError(
+            f"{where} must be a positive integer, got {value!r}")
+    return value
+
+
 # ---------------------------------------------------------------------------
 # Conv2D
 # ---------------------------------------------------------------------------
@@ -69,8 +77,13 @@ class Conv2D:
                  padding="valid", seed=42):
         if padding not in ("valid", "same"):
             raise ValueError(f"padding must be 'valid' or 'same', got {padding!r}")
+        _positive_int(in_channels, "Conv2D: in_channels")
+        _positive_int(out_channels, "Conv2D: out_channels")
+        _positive_int(stride, "Conv2D: stride")
         if isinstance(kernel_size, int):
             kernel_size = (kernel_size, kernel_size)
+        _positive_int(kernel_size[0], "Conv2D: kernel_size")
+        _positive_int(kernel_size[1], "Conv2D: kernel_size")
         self.in_channels = in_channels
         self.out_channels = out_channels
         self.kh, self.kw = kernel_size
@@ -231,8 +244,11 @@ class MaxPool2D:
     def __init__(self, kernel_size, stride=None):
         if isinstance(kernel_size, int):
             kernel_size = (kernel_size, kernel_size)
+        _positive_int(kernel_size[0], "MaxPool2D: kernel_size")
+        _positive_int(kernel_size[1], "MaxPool2D: kernel_size")
         self.kh, self.kw = kernel_size
         self.stride = stride if stride is not None else kernel_size[0]
+        _positive_int(self.stride, "MaxPool2D: stride")
         self.argmax = None   # [C][OH][OW] of (u, v) offsets
         self.in_shape = None
 
@@ -310,6 +326,12 @@ class BatchNorm:
     """
 
     def __init__(self, num_features, momentum=0.9, eps=1e-5):
+        _positive_int(num_features, "BatchNorm: num_features")
+        if not 0.0 <= momentum < 1.0:
+            raise ValueError(
+                f"BatchNorm: momentum must be in [0, 1), got {momentum}")
+        if eps <= 0:
+            raise ValueError(f"BatchNorm: eps must be > 0, got {eps}")
         self.num_features = num_features
         self.momentum = momentum
         self.eps = eps
@@ -331,10 +353,10 @@ class BatchNorm:
         n = len(x)
         if n == 0:
             raise ValueError("BatchNorm: empty batch")
-        if len(x[0]) != self.num_features:
+        if any(len(row) != self.num_features for row in x):
             raise ValueError(
-                f"BatchNorm: expected {self.num_features} features, "
-                f"got {len(x[0])}")
+                f"BatchNorm: expected {self.num_features} features "
+                f"per row, got {[len(row) for row in x]}")
         self.input = [list(row) for row in x]
         out = []
         if self.training:
@@ -442,6 +464,10 @@ class Dropout:
     def backward(self, dout):
         if not self.training or self.p == 0.0 or self.mask is None:
             return list(dout)
+        if len(dout) != len(self.mask):
+            raise ValueError(
+                f"Dropout.backward: expected {len(self.mask)} "
+                f"gradients (the forward input size), got {len(dout)}")
         scale = 1.0 / (1.0 - self.p)
         return [d * m * scale for d, m in zip(dout, self.mask)]
 
@@ -496,6 +522,10 @@ class ResidualBlock:
 
     def backward(self, dout):
         """dout: dL/dy -> dL/dx, accumulating into both Dense layers."""
+        if len(dout) != self.size:
+            raise ValueError(
+                f"ResidualBlock.backward: expected {self.size} "
+                f"gradients, got {len(dout)}")
         # through dense2: dL/d(act_out)
         d_act = self.dense2.backward(dout)
         # through the activation: dL/dh
@@ -513,3 +543,17 @@ class ResidualBlock:
     def step(self, lr):
         self.dense1.step(lr)
         self.dense2.step(lr)
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

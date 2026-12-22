@@ -19,15 +19,13 @@
 > real digits.
 > Registry sanity in a copy containing only `src/*.py` +
 > `data/gan_v2_model.json`: `load("gan-v2")` OK, generate 8×784.
-> Repo status: `src/gan_v2.py`,
-> `data/gan_v2_model.json` (9.64 MB, 9,636,829 bytes),
-> `tools/verify_gan_v2.py` and this file ship in this repo
-> (`src/gan_v2.py` is also required by gan-v3/v4/v5/v6
-> imports). Registry 14/15 wala daawa sach hai:
-> `src/nn.py` + `src/gan_v2.py` + `data/gan_v2_model.json` teeno
-> repo me hain (see
-> `benchmarks/registry_sweep_pushready_2026-12-21.md`). DO NOT PUSH: `data/gan_v2_checkpoint.json` (30,223,582 bytes) and
-> `benchmarks/gan_v2_experiments/` (394,881,542 bytes of
+> Push status: `src/gan_v2.py`,
+> `data/gan_v2_model.json` (9.64 MB, 9,636,829 bytes) aur
+> `tools/verify_gan_v2.py` ab repo me hain (`src/gan_v2.py`
+> gan-v3/v4/v5/v6 imports ke liye bhi chahiye tha). Registry
+> 14/15 fresh clone me sach hai, sirf `gan` (v1) local/HF hai
+> (see `benchmarks/registry_sweep_pushready_2026-12-21.md`). DO NOT PUSH: `data/gan_v2_checkpoint.json` (30,223,582 bytes) and
+> `benchmarks/gan_v2_experiments/` (394,875,168 bytes of
 > checkpoints) — local
 > only, resume not recommended (see verdict below).
 >

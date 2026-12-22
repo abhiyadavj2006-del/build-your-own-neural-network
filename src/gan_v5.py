@@ -64,13 +64,22 @@ import math
 import os
 import random
 
-from gan_v2 import BatchedAdam, BatchedDense, _leaky_backward, _leaky_forward
-from gan_v2 import _tanh_backward, _tanh_forward
-from gan_v4 import (BatchedConv2D, Discriminator4, GANv4, Upsample2D,
-                    _bce, _sigmoid_flat)
-from layers import Conv2D, MaxPool2D
-from neuralnet import (Activation, Dense, cross_entropy_grad,
-                       cross_entropy_loss, softmax)
+try:
+    from .gan_v2 import BatchedAdam, BatchedDense, _leaky_backward, _leaky_forward
+    from .gan_v2 import _tanh_backward, _tanh_forward
+    from .gan_v4 import (BatchedConv2D, Discriminator4, GANv4, Upsample2D,
+                        _bce, _sigmoid_flat)
+    from .layers import Conv2D, MaxPool2D
+    from .neuralnet import (Activation, Dense, cross_entropy_grad,
+                            cross_entropy_loss, softmax)
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from gan_v2 import BatchedAdam, BatchedDense, _leaky_backward, _leaky_forward
+    from gan_v2 import _tanh_backward, _tanh_forward
+    from gan_v4 import (BatchedConv2D, Discriminator4, GANv4, Upsample2D,
+                        _bce, _sigmoid_flat)
+    from layers import Conv2D, MaxPool2D
+    from neuralnet import (Activation, Dense, cross_entropy_grad,
+                           cross_entropy_loss, softmax)
 
 __all__ = [
     "FrozenDigitCritic",
@@ -81,7 +90,10 @@ __all__ = [
     "matmul_backend",
 ]
 
-from gan_v2 import matmul_backend  # noqa: E402  (re-exported for drivers)
+try:
+    from .gan_v2 import matmul_backend  # noqa: E402  (re-exported for drivers)
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from gan_v2 import matmul_backend  # noqa: E402  (re-exported for drivers)
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_CRITIC_PATH = os.path.join(REPO_ROOT, "data", "cnn_digit_model.json")
@@ -150,6 +162,11 @@ def _unflatten3d(vec, c, h, w):
 
 
 def _one_hot(label, n=N_CLASSES):
+    if (not isinstance(label, int) or isinstance(label, bool)
+            or not 0 <= label < n):
+        raise ValueError(
+            f"digit/label must be an integer in [0, {n}), "
+            f"got {label!r}")
     v = [0.0] * n
     v[label] = 1.0
     return v
@@ -174,7 +191,7 @@ class FrozenDigitCritic:
     """
 
     def __init__(self, path=DEFAULT_CRITIC_PATH):
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             m = json.load(f)
         layers = m["layers"]
         self.conv = Conv2D(1, 8, 3, padding="valid", seed=42)
@@ -382,6 +399,10 @@ class GANv5(GANv4):
     def generate(self, z, target=None):
         """One noise vector -> one image (784 values in [-1, 1]).
         target defaults to a uniform random digit."""
+        if len(z) != self.latent_dim:
+            raise ValueError(
+                f"generate: noise vector must have {self.latent_dim} "
+                f"values, got {len(z)}")
         if target is None:
             target = self.rng.randrange(N_CLASSES)
         return self.generator.forward_cache(
@@ -390,6 +411,14 @@ class GANv5(GANv4):
     def generate_batch(self, Z, bsz, targets=None):
         """Z: list of bsz noise vectors -> flat (bsz, 784) images.
         targets defaults to uniform random digits."""
+        if len(Z) != bsz or any(len(z) != self.latent_dim for z in Z):
+            raise ValueError(
+                f"generate_batch: expected {bsz} noise vectors of "
+                f"{self.latent_dim} values each")
+        if targets is not None and len(targets) != bsz:
+            raise ValueError(
+                f"generate_batch: {len(targets)} targets for a "
+                f"batch of {bsz}")
         if targets is None:
             targets = self.sample_targets(bsz)
         return self.generator.forward_cache(
@@ -453,13 +482,13 @@ class GANv5(GANv4):
                        "b": list(self.discriminator.fc.b)},
             },
         }
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         return path
 
     @classmethod
     def load_weights(cls, path):
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("format") != "gan-v5-weights-v1":
             raise ValueError(f"{path}: unknown weights format "
@@ -621,3 +650,17 @@ class GANv5(GANv4):
             if callback is not None:
                 callback(epoch, self)
         return self.d_losses, self.g_losses
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

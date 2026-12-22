@@ -7,7 +7,9 @@
 > `load("gpt-longrun")` (15,000 total steps, best val 1.6178
 > step 14,250 par; raw JSON local-only, lekin Python loader
 > `demo/gpt_longrun_weights.js` seedha padhta hai isliye
-> fresh clone me chalta hai) aaye — current numbers README ke
+> woh `src/nn.py` ab repo me hai, isliye fresh clone me chalta
+> hai; push se pehle ke clone me nahi chalta tha — woh purani
+> haalat thi) aaye — current numbers README ke
 > Generative models table me hain.
 > GPT quality ka imaandaar current haal (21 Dec 2026): big-sample
 > real-word (temperature 0.8, top_k 40, 64 samples/model)
@@ -32,8 +34,7 @@
 > NAHI mila, aur text T0.6 par bhi garbled hai. Boss ne 21 Dec
 > 2026 09:27 IST haan kaha: demo default 0.8 se 0.6 kar diya
 > gaya hai (demo/gpt.html + demo/gpt.js, page par number/caveat
-> update), push abhi pending hai — live page push tak 0.8 wala
-> hi hai.
+> update), aur push ke baad live page par bhi 0.6 default hai.
 > Neeche ke notes us samay ke handoff record hain, current
 > status nahi.
 > Corpus credit: Tiny Shakespeare text public domain hai; file

@@ -50,8 +50,9 @@ nahi karna):
 
 ```bash
 git clone https://github.com/abhiyadavj2006-del/build-your-own-neural-network.git
-# clone ~39 MB hai (working tree, gan-v2 weights samet;
-# asli transfer compression se kam)
+# clone ~41 MB hai (working tree; 21 Dec 2026 push-ready simulation
+# me 317 files / 40,571,348 bytes naapa gaya tha, gan-v2 weights
+# samet; asli transfer compression se kam)
 cd build-your-own-neural-network
 python3 quickstart.py    # poora tour, pehli baar ~45 s (MNIST 11.49 MB download),
                          # phir cache se ~20-26 s
@@ -90,19 +91,23 @@ t = load("gpt-lrdecay")  # tiny GPT, 5,250 steps, val loss 1.72 (LR decay)
 t = load("gpt-longrun")  # tiny GPT, 15,000 steps, val loss 1.62
 g = load("gan-v2")       # GAN v2, collapse fixed, still no digits
 g = load("gan-v6")       # conditional GAN: g.generate(n=8, digit=7)
-                         # readable digits, independent check 96-97%
+                         # readable digits, independent check MLP 97.0% / CNN 96.2%
 ```
 
-**Fresh clone me kya chalega, kya nahi (21 Dec 2026 ko har model
-actually load karke verify kiya gaya — 14/15):** upar wale
+**Fresh clone me kya chalega, kya nahi (21 Dec 2026 ko push ho chuka
+ hai; push-ready copy me har model actually load karke verify kiya
+ gaya tha — 14/15):** upar wale
 saare models repo files se chalte hain — `load("gpt-longrun")` bhi,
 kyunki Python loader ab browser demo wali `demo/gpt_longrun_weights.js`
 seedha padhta hai (raw weights JSON local-only hai, zaroorat nahi), aur
 `load("gan-v6")` bhi, kyunki uske weights `demo/gan_v6_weights.js` me
-hain. `src/nn.py` + `src/gan_v2.py` + `data/gan_v2_model.json` teeno
+hain. `src/nn.py` + `src/gan_v2.py` + `data/gan_v2_model.json` teeno ab
 repo me hain (gan-v6/gan-v2 ka code `src/gan_v2.py` se aata hai), aur
 verification usi set par hua tha
-(`benchmarks/registry_sweep_pushready_2026-12-21.md`).
+(`benchmarks/registry_sweep_pushready_2026-12-21.md`). Purani haalat
+imaandaari se: push se pehle GitHub clone 11/15 tha, aur beech wali
+simulation (GitHub paths + naya `nn.py`) 12/15 thi — woh dono number
+ab purane hain, aaj ka sach 14/15 hai.
 Sirf ek exception imaandaari se: `load("gan")` (vanilla GAN, mode-collapsed) ke weights
 `data/gan_model.json` gitignored/local hain — Hugging Face
 (https://huggingface.co/Abhi-yadav1/gan-mnist) se `gan_model.json`
@@ -148,11 +153,12 @@ Every task is the same 3–5 lines (`src/nn.py`): build a model,
 | Iris | Classify flowers from measurements — test 100% | [iris_example.py](examples/iris_example.py) | *No browser demo* |
 | Regression | Predict a number instead of a class (R² = 0.999 measured on y = 2x + 1) | [regression_example.py](examples/regression_example.py) | *No browser demo* |
 | Text (GPT) | A tiny transformer that continues your writing — full Tiny Shakespeare corpus, 15,000 steps, best val loss 1.6178 at step 14,250, real-word 83.2% vs 84.3% for the old 5,250-step model on a big sample (~1,200 words each, difference not statistically significant), still no coherent sentences | [gpt_example.py](examples/gpt_example.py) | [GPT demo](demo/gpt.html) |
-| Images (GAN) | A conditional generator that draws the 28×28 digit you ask for — readable digits (thicker/noisier than real MNIST), recognised 99.0% by its training critic and 96–97% by independent classifiers | [gan_example.py](examples/gan_example.py) | [GAN demo](demo/gan.html) |
+| Images (GAN) | A conditional generator that draws the 28×28 digit you ask for — readable digits (thicker/noisier than real MNIST), recognised 99.0% by its training critic and MLP 97.0% / CNN 96.2% by independent classifiers | [gan_example.py](examples/gan_example.py) | [GAN demo](demo/gan.html) |
 
 Pre-trained models, zero training: 15 registry entries — the 14
-that load from repo files, plus `load("gan")`, whose fresh-clone
-limit (local/Hugging Face weights) is stated there.
+that load from repo files in a fresh clone, plus `load("gan")`,
+whose fresh-clone limit
+(local/Hugging Face weights) is stated there.
 Poori list ke liye repo root se chalao:
 `PYTHONPATH=src python3 -c "from nn import list_models; list_models()"`
 (`nn.py` `src/` me hai, isliye `PYTHONPATH=src` zaroori hai; Windows
@@ -182,7 +188,8 @@ GAN v6 is the generator that actually draws readable digits.)
 - **Clone and run it yourself:**
   ```bash
   git clone https://github.com/abhiyadavj2006-del/build-your-own-neural-network.git
-  # clone ~39 MB (working tree, gan-v2 weights samet;
+  # clone ~41 MB (working tree; 21 Dec 2026 push-ready simulation:
+  # 317 files / 40,571,348 bytes, gan-v2 weights samet;
   # transfer compression se kam)
   cd build-your-own-neural-network
   python3 quickstart.py  # XOR + MNIST-quick + GPT sample, pehli baar ~45 s
@@ -327,8 +334,9 @@ trained weights (`demo/gpt_longrun_weights.js`, exported from the
 15,000-step full-corpus long run's best-val checkpoint at step
 14,250, val loss 1.62 — a drop-in swap for `demo/gpt_weights.js`,
 same architecture) and generates text live, verified with Node
-(logits match the Python model to ~1e-15, greedy 20-token
-continuation identical). If the long-run weights fail to load, the
+(demo weights are rounded to 5 decimal places, ~56% smaller file;
+with the same rounded weights on the Python side, logits match to
+2.7e-15 and the greedy 20-token continuation is identical). If the long-run weights fail to load, the
 page falls back to the 5,250-step LR-decay weights
 (`demo/gpt_lrdecay_weights.js`), then the 3,250-step weights
 (`demo/gpt_long_weights.js`), then the 300-step weights
@@ -563,7 +571,7 @@ This project goes further, in pure Python with no dependencies:
 | Model save / load | ❌ | ✅ JSON, bit-identical roundtrip |
 | Autograd engine | ❌ (except micrograd) | ✅ `Value` + `backward()`, max grad-check error 2.1e-10 |
 | GPT text generation | ❌ | ✅ 107k-param char GPT, val loss 1.6178 best at step 14,250 (full corpus, 15,000 total steps; big-sample real-word 83.19% vs 84.29% for the old 5,250-step model, difference not statistically significant), browser demo — samples still not coherent sentences |
-| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6; GAN v3 (conditional GAN, 12 experiments) also negative — best 12% vs 10% chance, no digits; GAN v4 (DCGAN) pilot balanced (D 0.66/G 0.70, no D dominance) with structured blobs but still no digits — full 60k run STOPPED at epoch 7 after a stale `_WT` cache bug was found (dense forwards frozen at init weights; recorded losses looked fine while the true discriminator was broken) — fixed + regression test, fixed pilot validates the fix; fresh full run COMPLETED 10/10 (Dec 2026): D 0.637/G 0.934, D near chance (real 0.485/fake 0.428), CNN spreads across all 10 digits (conf 0.803) — still no readable digits, samples are structured strokes; losses verified honest this time; GAN v5 (conditional + frozen-critic cross-entropy) falsified in diagnosis — conditional accuracy 9.0%, below chance, everything collapses to 8-like texture; GAN v6 (per-class feature matching on the frozen critic's hidden features) is the first to draw readable digits — pilot 16.5% → medium 70.5% → full 60k/10-epoch run **99.0% (198/200)** on the training critic, **96–97%** on independent classifiers (1,000 fresh samples), samples readable but thicker/noisier than real MNIST, discriminator collapsed (D(real) 0.455 / D(fake) 0.431) — feature matching did the teaching; live in the browser demo with a digit picker |
+| GAN | ❌ | ✅ vanilla GAN, equilibrium reached (85% fool rate) but samples mode-collapsed — no digits yet, honest verdict; GAN v2 (minibatch discrimination) fixed the collapse but still no digits — negative result, stopped at epoch 6; GAN v3 (conditional GAN, 12 experiments) also negative — best 12% vs 10% chance, no digits; GAN v4 (DCGAN) pilot balanced (D 0.66/G 0.70, no D dominance) with structured blobs but still no digits — full 60k run STOPPED at epoch 7 after a stale `_WT` cache bug was found (dense forwards frozen at init weights; recorded losses looked fine while the true discriminator was broken) — fixed + regression test, fixed pilot validates the fix; fresh full run COMPLETED 10/10 (Dec 2026): D 0.637/G 0.934, D near chance (real 0.485/fake 0.428), CNN spreads across all 10 digits (conf 0.803) — still no readable digits, samples are structured strokes; losses verified honest this time; GAN v5 (conditional + frozen-critic cross-entropy) falsified in diagnosis — conditional accuracy 9.0%, below chance, everything collapses to 8-like texture; GAN v6 (per-class feature matching on the frozen critic's hidden features) is the first to draw readable digits — pilot 16.5% → medium 70.5% → full 60k/10-epoch run **99.0% (198/200)** on the training critic, **MLP 97.0% / CNN 96.2%** on independent classifiers (1,000 fresh samples), samples readable but thicker/noisier than real MNIST, discriminator collapsed (D(real) 0.455 / D(fake) 0.431) — feature matching did the teaching; live in the browser demo with a digit picker |
 | More datasets | ❌ | ✅ Fashion-MNIST 86.43%, CIFAR-10 52.18% (full datasets, measured) |
 | C accelerator | ❌ | ✅ optional hand-written C matmul, ~40–105× (200×200 matmul; indicative — raw timings not recorded, see caveat below) |
 | Real benchmarks | ❌ | ✅ MNIST MLP 96.31%, CNN 98.17% (full 10,000-image test set, measured) |
@@ -829,7 +837,15 @@ Pages site for this repo) and:
   Big-sample real-word fraction 83.19% (995/1196) vs 84.29%
   (1030/1222) for the old model — difference not statistically
   significant (p ≈ 0.47); speaker labels and punctuation work,
-  but still no coherent sentences. The page says so.
+  but still no coherent sentences. The page says so. Demo ka
+  default temperature ab 0.6 hai (Boss faisla 21 Dec 2026): usi
+  big-sample metric par temperature 0.6 par real-word **89.77%
+  (1123/1251)** vs 0.8 par 83.19% (995/1196), +6.57pp, lekin
+  variety/diversity kam hai aur text 0.6 par bhi garbled hai.
+  Demo default ab top-p 0.95 bhi hai (top-k off, pilot 21 Dec 2026:
+  real-word 91.95% (2353/2559) vs bina top-p 89.52% (2246/2509),
+  +2.43pp, SE ~1.2pp isliye pakka saboot nahi, text abhi bhi
+  garbled).
 - **GAN v6** (`demo/gan.html`) — the conditional DCGAN from
   `src/gan_v6.py`, drawing the digit you pick, live in your
   browser with its real trained weights
@@ -838,7 +854,7 @@ Pages site for this repo) and:
   60,000-image MNIST set with per-class feature matching.
   The page states the honest numbers: readable digits, thicker
   and noisier than real MNIST — 99.0% recognised by the training
-  critic, 96–97% by independent classifiers — and a collapsed
+  critic, MLP 97.0% / CNN 96.2% by independent classifiers — and a collapsed
   discriminator that scores everything ~0.45. (This page used to
   run the v1 vanilla GAN: mode-collapsed bright noise that
   fooled its discriminator 85% of the time without drawing a
@@ -887,6 +903,7 @@ build-your-own-neural-network/
 │                        # sample (the main entry point)
 ├── LICENSE              # MIT license
 ├── CNAME                # GitHub Pages custom domain (abhiyadav.cv)
+├── favicon.ico          # site icon (root /favicon.ico, 404 band)
 ├── .gitignore           # keeps local-only datasets, checkpoints,
 │                        # caches and staging dirs out of git
 ├── .gitattributes       # text files keep LF line endings on
@@ -929,7 +946,7 @@ build-your-own-neural-network/
 │   │                    # 9.0% conditional, below chance)
 │   ├── gan_v6.py        # conditional DCGAN + per-class feature
 │   │                    # matching (first readable digits:
-│   │                    # 99.0% critic / 96-97% independent)
+│   │                    # 99.0% critic / MLP 97.0% / CNN 96.2% independent)
 │   ├── wordrec.py       # word recognition: column-gap segmentation
 │   │                    # + letter-CNN reading (experimental;
 │   │                    # Python 50.0%, demo wrapper 51.5%)
@@ -1195,7 +1212,8 @@ build-your-own-neural-network/
 │   ├── test_words.py        # word pipeline: segmentation,
 │   │                        # normalisation, touching-letters limit
 │   ├── test_nn_api.py       # the easy API + registry (15 models;
-│   │                        # 14 fresh-clone, gan HF/local) + loaders
+│   │                        # 14 fresh-clone (trio repo me hai),
+│   │                        # gan HF/local) + loaders
 │   ├── test_quickstart.py   # quickstart.py runs clean, exit 0
 │   ├── test_gan_v5.py / test_gan_v6.py / test_gan_v6_registry.py
 │   ├── test_gpt_lrdecay.py / test_gpt_longrun_registry.py
@@ -1336,11 +1354,12 @@ build-your-own-neural-network/
   Update (Dec 2026): the full-corpus GPT long run (val 1.6178) is
   better on loss but its text is still garbled (big-sample real-word
   83.19% vs 84.29%, not significant), and GAN v6 (feature matching)
-  does draw readable digits (independent check 96–97%) — thicker and
+  does draw readable digits (independent check MLP 97.0% / CNN 96.2%) — thicker and
   noisier than real MNIST, with a collapsed discriminator. Neither
   is a finished generator; both are labelled with their numbers
   above. Two 200-step continuation pilots (21 Dec 2026, low and
-  ultra-low LR) both missed their pre-registered bar — final val
+  ultra-low LR) both missed their pre-registered bar — literal
+  verdict: **NOT MET** (dono pilot) — final val
   1.6221 / 1.6193 against the 1.6178 they started from, real-word
   83.87% / 83.97% against the 84.29% bar — so the shipped weights
   stay the long-run best-val ones; fresh-Adam re-warming is a

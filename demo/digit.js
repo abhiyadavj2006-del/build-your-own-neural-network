@@ -1,9 +1,9 @@
 /* digit.js -- "Draw a digit" handwritten-digit recognizer for the demo.
    A tiny MLP (196 -> 48 tanh -> 10 softmax) trained on real MNIST by
-   tools/export_digit_model.py, running ENTIRELY in the browser in plain
+   tools/export_digit_model_aug.py, running ENTIRELY in the browser in plain
    JavaScript. No libraries, no network calls, no build step.
 
-   PREPROCESSING -- must match training exactly (see export_digit_model.py):
+   PREPROCESSING -- must match training exactly (see export_digit_model_aug.py):
    training took MNIST's 28x28 images, 2x2 mean-pooled them to 14x14 and
    divided by 255. MNIST digits are normalized into a 20x20 box centered
    in the 28x28 frame, so the canvas does the same: the ink's bounding
@@ -69,6 +69,15 @@ if (typeof document !== 'undefined') {
     const canvas = document.getElementById('digit-board');
     const ctx = canvas.getContext('2d');
     const resultEl = document.getElementById('digit-result');
+    // Screen-reader announcement of the FINAL guess only (set in
+    // endStroke, never from the ~150ms live-classify throttle, so
+    // a live region does not queue stale guesses while drawing).
+    // May be absent in node/fake-DOM harnesses -- always guarded.
+    const announceEl = document.getElementById('digit-announce');
+    // Keyboard pen (2026-12-21): overlay ring + status line; both
+    // may be absent in node/fake-DOM harnesses -- always guarded.
+    const keyCursorEl = document.getElementById('digit-key-cursor');
+    const keyStatusEl = document.getElementById('digit-key-status');
     const topEl = document.getElementById('digit-top3');
     const infoEl = document.getElementById('digit-info');
     const preview = document.getElementById('digit-preview');
@@ -88,11 +97,73 @@ if (typeof document !== 'undefined') {
     ctx.lineJoin = 'round';
 
     let drawing = false;
+    let activePointerId = null; // pointer that owns the current stroke
     let lastX = 0, lastY = 0;
     let hasInk = false;
     let lastPredict = 0;
     let mode = 'digit'; // 'digit' | 'letter' | 'word' -- Track 4
                         // toggle, Track 5 adds 'word'
+
+    // ---- corrupt-weights guards -------------------------------------
+    // A weights file can load yet be corrupt (truncated rows, a
+    // missing layer, NaN/string entries). Defined-ness alone is
+    // therefore not "usable": each model must also pass its shape
+    // guard (cnn_digit.js / cnn_letter.js, MLP guard below), or it
+    // is treated exactly like a file that did not load -- fallback
+    // or did-not-load card, never a throw or NaN% guess inside
+    // classify. Checked once here: the weights globals are const
+    // script tags loaded before this file and cannot change.
+    // A missing guard function (stale cached cnn_*.js) also counts
+    // as not usable -- safe direction, the card says so.
+    function finiteVec(v, n) {
+      if (!Array.isArray(v) || v.length !== n) return false;
+      for (let i = 0; i < n; i++) {
+        if (typeof v[i] !== 'number' || !Number.isFinite(v[i])) {
+          return false;
+        }
+      }
+      return true;
+    }
+    function finiteMat(v, rows, cols) {
+      if (!Array.isArray(v) || v.length !== rows) return false;
+      for (let i = 0; i < rows; i++) {
+        if (!finiteVec(v[i], cols)) return false;
+      }
+      return true;
+    }
+    // MLP fallback architecture is fixed: 196 -> 48 tanh -> 10.
+    function mlpWeightsOk(w) {
+      return !!w && typeof w === 'object' &&
+        finiteMat(w.W1, 48, 196) && finiteVec(w.b1, 48) &&
+        finiteMat(w.W2, 10, 48) && finiteVec(w.b2, 10);
+    }
+    // Most model-info objects live in the weights files
+    // (WORD_MODEL_INFO lives in demo/word.js); a corrupt one must
+    // not throw in updateInfo (trainSize.toLocaleString)
+    // or print NaN% -- invalid info falls back to the generic
+    // loaded card, same as a missing info object.
+    function infoOk(info, fields) {
+      if (!info || typeof info !== 'object') return false;
+      return fields.every((f) =>
+        typeof info[f] === 'number' && Number.isFinite(info[f]));
+    }
+
+    const digitCnnOk = typeof cnnPredictDigit !== 'undefined' &&
+      typeof CNN_DIGIT_WEIGHTS !== 'undefined' &&
+      typeof cnnDigitWeightsOk !== 'undefined' &&
+      cnnDigitWeightsOk(CNN_DIGIT_WEIGHTS);
+    const digitMlpOk = typeof DIGIT_WEIGHTS !== 'undefined' &&
+      mlpWeightsOk(DIGIT_WEIGHTS);
+    const letterOk = typeof cnnPredictLetter !== 'undefined' &&
+      typeof LETTER_WEIGHTS !== 'undefined' &&
+      typeof cnnLetterWeightsOk !== 'undefined' &&
+      cnnLetterWeightsOk(LETTER_WEIGHTS, 26);
+    const routedOk = typeof cnnPredictLetterRouted !== 'undefined' &&
+      typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
+      typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined' &&
+      typeof cnnLetterWeightsOk !== 'undefined' &&
+      cnnLetterWeightsOk(LETTER_SPECIALIST_LI_WEIGHTS, 2) &&
+      cnnLetterWeightsOk(LETTER_SPECIALIST_GQ_WEIGHTS, 2);
 
     function promptText() {
       if (mode === 'letter') {
@@ -115,8 +186,16 @@ if (typeof document !== 'undefined') {
 
     function startStroke(event) {
       event.preventDefault();
+      if (drawing) return; // a second finger must not hijack the stroke
       const p = pos(event);
       drawing = true;
+      activePointerId = event.pointerId;
+      // Keep receiving moves outside the canvas until the pointer is
+      // released (capture ends implicitly on pointerup/pointercancel).
+      // Guarded: without it, drawing still works, pointerleave ends it.
+      if (canvas.setPointerCapture) {
+        try { canvas.setPointerCapture(event.pointerId); } catch (e) {}
+      }
       lastX = p.x; lastY = p.y;
       ctx.beginPath();
       ctx.moveTo(p.x, p.y);
@@ -126,7 +205,7 @@ if (typeof document !== 'undefined') {
     }
 
     function moveStroke(event) {
-      if (!drawing) return;
+      if (!drawing || event.pointerId !== activePointerId) return;
       event.preventDefault();
       const p = pos(event);
       ctx.beginPath();
@@ -139,10 +218,19 @@ if (typeof document !== 'undefined') {
       if (now - lastPredict > 150) { lastPredict = now; classify(); }
     }
 
-    function endStroke() {
+    function endStroke(event) {
       if (!drawing) return;
+      if (event && event.pointerId !== activePointerId) return;
       drawing = false;
+      activePointerId = null;
       classify();
+      if (announceEl) {
+        // Clear-then-set (on a tick) so a repeated identical guess
+        // is announced again instead of looking like no change.
+        const text = resultEl.textContent;
+        announceEl.textContent = '';
+        setTimeout(() => { announceEl.textContent = text; }, 50);
+      }
     }
 
     // Downscale the drawing to the 196-vector the network was trained on.
@@ -207,9 +295,12 @@ if (typeof document !== 'undefined') {
 
     // Words-mode preview: one 14x14 tile per segment, side by side
     // in the 140x140 preview box, vertically centred. Each tile is
-    // the exact 14x14 input the letter CNN read for that segment
-    // (demo/word.js segmentToInput, same threshold as recognizeWord
-    // in classifyWord below), drawn with the same greyscale mapping
+    // the 14x14 input for that segment from the same transform the
+    // letter CNN path uses (demo/word.js segmentToInput, same
+    // threshold as recognizeWord in classifyWord below) but on the
+    // column-masked grid described next, so it is not always the
+    // exact unmasked input classifyWord fed the CNN. It is drawn
+    // with the same greyscale mapping
     // as drawPreview. A single segment fills the box exactly like
     // Digits/Letters mode; no segments (blank word) leaves the
     // preview white.
@@ -270,17 +361,13 @@ if (typeof document !== 'undefined') {
         // Shipped 2026-12-11: the routed predictor (main model +
         // LI/GQ pair specialists, GQ bias +0.75) when the specialist
         // weights loaded; main model alone as the fallback.
-        if (typeof cnnPredictLetter === 'undefined' ||
-          typeof LETTER_WEIGHTS === 'undefined') {
+        if (!letterOk) {
           resultEl.textContent =
             'Letter model did not load — try Digits mode.';
           topEl.innerHTML = '';
           return;
         }
-        const useRouted =
-          typeof cnnPredictLetterRouted !== 'undefined' &&
-          typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
-          typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined';
+        const useRouted = routedOk;
         const r = useRouted
           ? cnnPredictLetterRouted(input, LETTER_WEIGHTS,
               LETTER_SPECIALIST_LI_WEIGHTS,
@@ -294,9 +381,17 @@ if (typeof document !== 'undefined') {
           `${(confidence * 100).toFixed(1)}% sure.`;
       } else {
         // The live canvas classifies with the CNN (demo/cnn_digit.js);
-        // fall back to the old MLP only if the CNN did not load.
-        const predictor = (typeof cnnPredictDigit !== 'undefined' &&
-          typeof CNN_DIGIT_WEIGHTS !== 'undefined')
+        // fall back to the old MLP only if the CNN did not load
+        // (or loaded corrupt -- digitCnnOk covers both).
+        const cnnUsable = digitCnnOk;
+        if (!cnnUsable && !digitMlpOk) {
+          resultEl.textContent =
+            'Digit model did not load — neither the CNN nor the ' +
+            'fallback MLP is available.';
+          topEl.innerHTML = '';
+          return;
+        }
+        const predictor = cnnUsable
           ? (inp) => cnnPredictDigit(inp, CNN_DIGIT_WEIGHTS)
           : predictDigit;
         const r = predictor(input);
@@ -326,9 +421,7 @@ if (typeof document !== 'undefined') {
     // shows what the network sees per letter: drawWordPreview draws
     // one 14x14 tile per segment, side by side.
     function classifyWord() {
-      if (typeof recognizeWord === 'undefined' ||
-        typeof cnnPredictLetter === 'undefined' ||
-        typeof LETTER_WEIGHTS === 'undefined') {
+      if (typeof recognizeWord === 'undefined' || !letterOk) {
         resultEl.textContent =
           'Word model did not load — try Digits mode.';
         topEl.innerHTML = '';
@@ -369,9 +462,88 @@ if (typeof document !== 'undefined') {
     canvas.addEventListener('pointerdown', startStroke);
     canvas.addEventListener('pointermove', moveStroke);
     canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
     canvas.addEventListener('pointerleave', endStroke);
     // Touch scrolling must not fight with drawing.
     canvas.style.touchAction = 'none';
+
+    // ---- keyboard drawing (accessibility) -------------------------
+    // Canvas is focusable (tabindex=0). Arrow keys move the pen
+    // (Shift = bigger step), holding Space while moving draws with
+    // the same pen as the pointer, Enter classifies + announces.
+    // The pen ring is an HTML overlay, never painted on the canvas,
+    // so it cannot pollute the ink the classifier reads.
+    let penX = SIZE / 2, penY = SIZE / 2, spaceDown = false;
+    function showPen() {
+      if (keyCursorEl && keyCursorEl.style) {
+        keyCursorEl.style.left = (penX / SIZE * 100) + '%';
+        keyCursorEl.style.top = (penY / SIZE * 100) + '%';
+      }
+      if (keyStatusEl) {
+        keyStatusEl.textContent =
+          'Pen at ' + Math.round(penX) + ', ' + Math.round(penY) +
+          (spaceDown ? ' (drawing)' : '') +
+          '. Hold Space and use arrow keys to draw.';
+      }
+    }
+    function announceGuess() {
+      classify();
+      if (announceEl) {
+        const text = resultEl.textContent;
+        announceEl.textContent = '';
+        setTimeout(() => { announceEl.textContent = text; }, 50);
+      }
+    }
+    canvas.addEventListener('keydown', (event) => {
+      const step = event.shiftKey ? 24 : 8;
+      let dx = 0, dy = 0;
+      if (event.key === 'ArrowLeft') dx = -step;
+      else if (event.key === 'ArrowRight') dx = step;
+      else if (event.key === 'ArrowUp') dy = -step;
+      else if (event.key === 'ArrowDown') dy = step;
+      else if (event.key === ' ') {
+        event.preventDefault();
+        if (!spaceDown) {
+          spaceDown = true;
+          ctx.beginPath();
+          ctx.moveTo(penX, penY);
+          ctx.lineTo(penX + 0.01, penY + 0.01);
+          ctx.stroke();
+          hasInk = true;
+          showPen();
+        }
+        return;
+      } else if (event.key === 'Enter') {
+        event.preventDefault();
+        announceGuess();
+        return;
+      } else return;
+      event.preventDefault();
+      const nx = Math.min(SIZE, Math.max(0, penX + dx));
+      const ny = Math.min(SIZE, Math.max(0, penY + dy));
+      if (spaceDown) {
+        ctx.beginPath();
+        ctx.moveTo(penX, penY);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+        hasInk = true;
+        const now = Date.now();
+        if (now - lastPredict > 150) {
+          lastPredict = now; classify();
+        }
+      }
+      penX = nx; penY = ny;
+      showPen();
+    });
+    canvas.addEventListener('keyup', (event) => {
+      if (event.key === ' ' && spaceDown) {
+        event.preventDefault();
+        spaceDown = false;
+        showPen();
+        announceGuess();
+      }
+    });
+    showPen();
 
     document.getElementById('digit-clear').addEventListener('click', clearBoard);
 
@@ -379,9 +551,51 @@ if (typeof document !== 'undefined') {
     // Shows the active mode's model; the digit mode uses the CNN
     // model (falling back to the old MLP card only if the CNN weights
     // did not load), the letter mode uses the EMNIST Letters CNN.
+    // The card must describe the predictor classify() will actually
+    // run: letter/word live drawing uses the pair-specialist routed
+    // wrapper when the specialist weights loaded, while
+    // LETTER_MODEL_INFO measures the main model alone and
+    // WORD_MODEL_INFO measures the routed wrapper -- say which, so
+    // the numbers cannot silently describe a different predictor
+    // after a partial load.
+    function routedLoaded() {
+      return routedOk;
+    }
+    // Main letter model usable at all (classify()'s own condition,
+    // shape guard included): specialists alone cannot classify --
+    // the routed wrapper runs on top of the main model, so a card
+    // must never claim routed (or main-alone) drawing when this
+    // is false.
+    function letterUsable() {
+      return letterOk;
+    }
     function updateInfo() {
-      if (mode === 'word' &&
-        typeof WORD_MODEL_INFO !== 'undefined') {
+      // Every mode sets the card itself, including when its model
+      // did not load: falling through to another mode's card (or
+      // leaving the previous mode's card up) would attach that
+      // model's numbers to a predictor that is not running.
+      if (mode === 'word') {
+        if (typeof recognizeWord === 'undefined' || !letterUsable()) {
+          infoEl.textContent =
+            'Word model did not load here, so word drawing is ' +
+            'unavailable — the word numbers in the page notes do ' +
+            'not describe anything running on this page. ' +
+            'Try Digits mode.';
+          return;
+        }
+        if (typeof WORD_MODEL_INFO === 'undefined' ||
+          !infoOk(WORD_MODEL_INFO, ['wordTotal', 'wordAccuracyNormal',
+            'wordCorrectNormal', 'letterAccuracyNormal'])) {
+          infoEl.textContent =
+            'Word mode (experimental): each letter is read by the ' +
+            (routedLoaded()
+              ? 'pair-specialist routed letter wrapper, which is ' +
+                'loaded and is what your drawing uses. '
+              : 'main letter model alone — the pair specialists ' +
+                'did not load here. ') +
+            'Runs entirely in your browser.';
+          return;
+        }
         const info = WORD_MODEL_INFO;
         infoEl.textContent =
           `Word mode (experimental): the canvas is split into letters ` +
@@ -393,37 +607,103 @@ if (typeof document !== 'undefined') {
           `${(info.letterAccuracyNormal * 100).toFixed(1)}% of letters ` +
           `right — words are hard because letter errors multiply, and ` +
           `real handwriting (touching, slanted letters) is harder ` +
-          `than the synthetic test. Runs entirely in your browser.`;
+          `than the synthetic test. ` +
+          (routedLoaded()
+            ? `Those numbers were measured with the pair-specialist ` +
+              `routed wrapper, which is loaded and is what your ` +
+              `drawing uses. `
+            : `Those numbers were measured with the pair-specialist ` +
+              `routed wrapper, which did not load here — your drawing ` +
+              `uses the main letter model alone, so expect different ` +
+              `(lower) word accuracy. `) +
+          `Runs entirely in your browser.`;
         return;
       }
-      if (mode === 'letter' &&
-        typeof LETTER_MODEL_INFO !== 'undefined') {
+      if (mode === 'letter') {
+        if (!letterUsable()) {
+          infoEl.textContent =
+            'Letter model did not load here, so letter drawing is ' +
+            'unavailable — the letter numbers in the page notes do ' +
+            'not describe anything running on this page. ' +
+            'Try Digits mode.';
+          return;
+        }
+        if (typeof LETTER_MODEL_INFO === 'undefined' ||
+          !infoOk(LETTER_MODEL_INFO, ['convFilters', 'hidden',
+            'classes', 'trainSize', 'testAccuracy', 'testTotal',
+            'testCorrect'])) {
+          infoEl.textContent =
+            'Letter mode: your drawing uses ' +
+            (routedLoaded()
+              ? 'the pair-specialist routed wrapper on top of the ' +
+                'main letter model. '
+              : 'the main letter model alone — the pair specialists ' +
+                'did not load here. ') +
+            'Runs entirely in your browser.';
+          return;
+        }
         const info = LETTER_MODEL_INFO;
         infoEl.textContent =
-          `Tiny CNN (Conv2D 8×3×3 → MaxPool → Dense ${info.hidden} → 26 softmax) trained from ` +
+          `Tiny CNN (Conv2D ${info.convFilters}×3×3 → MaxPool → Dense ${info.hidden} → ${info.classes} softmax) trained from ` +
           `scratch on ${info.trainSize.toLocaleString()} EMNIST letters (A–Z) — ` +
           `${(info.testAccuracy * 100).toFixed(2)}% on ` +
           `${info.testTotal.toLocaleString()} held-out test letters ` +
-          `(${info.testCorrect}/${info.testTotal}). Runs entirely in your browser.`;
+          `(${info.testCorrect}/${info.testTotal}) for this main model ` +
+          `alone. ` +
+          (routedLoaded()
+            ? `Your drawing also uses the pair-specialist routed ` +
+              `wrapper on top of it (wrapper score in the page notes ` +
+              `above). `
+            : `The pair specialists did not load here, so your ` +
+              `drawing uses this main model alone. `) +
+          `Runs entirely in your browser.`;
         return;
       }
-      const cnnInfo = (typeof CNN_DIGIT_MODEL_INFO !== 'undefined')
-        ? CNN_DIGIT_MODEL_INFO : null;
-      if (cnnInfo) {
+      // Digit mode. Same CNN condition classify() uses (shape
+      // guard included), so the card never shows CNN numbers while
+      // the MLP is classifying (or the reverse when only the info
+      // object is missing/corrupt).
+      const cnnUsable = digitCnnOk;
+      const mlpUsable = digitMlpOk;
+      if (cnnUsable && typeof CNN_DIGIT_MODEL_INFO !== 'undefined' &&
+        infoOk(CNN_DIGIT_MODEL_INFO, ['convFilters', 'hidden',
+          'trainSize', 'testAccuracy', 'testTotal', 'testCorrect'])) {
+        const cnnInfo = CNN_DIGIT_MODEL_INFO;
         infoEl.textContent =
-          `Tiny CNN (Conv2D 8×3×3 → MaxPool → Dense ${cnnInfo.hidden} → 10 softmax) trained from ` +
+          `Tiny CNN (Conv2D ${cnnInfo.convFilters}×3×3 → MaxPool → Dense ${cnnInfo.hidden} → 10 softmax) trained from ` +
           `scratch on ${cnnInfo.trainSize.toLocaleString()} MNIST digits — ` +
           `${(cnnInfo.testAccuracy * 100).toFixed(2)}% on ` +
           `${cnnInfo.testTotal.toLocaleString()} held-out test digits ` +
           `(${cnnInfo.testCorrect}/${cnnInfo.testTotal}). Runs entirely in your browser.`;
-      } else if (typeof DIGIT_MODEL_INFO !== 'undefined') {
+      } else if (cnnUsable) {
+        infoEl.textContent =
+          'Digit CNN loaded and is what your drawing uses. ' +
+          'Runs entirely in your browser.';
+      } else if (mlpUsable &&
+        typeof DIGIT_MODEL_INFO !== 'undefined' &&
+        infoOk(DIGIT_MODEL_INFO, ['hidden', 'trainSize',
+          'testAccuracy', 'testTotal', 'testCorrect'])) {
         const info = DIGIT_MODEL_INFO;
         infoEl.textContent =
           `Tiny MLP (196 → ${info.hidden} tanh → 10 softmax) trained from ` +
           `scratch on ${info.trainSize.toLocaleString()} MNIST digits — ` +
           `${(info.testAccuracy * 100).toFixed(2)}% on ` +
           `${info.testTotal.toLocaleString()} held-out test digits ` +
-          `(${info.testCorrect}/${info.testTotal}). Runs entirely in your browser.`;
+          `(${info.testCorrect}/${info.testTotal}). ` +
+          `The digit CNN did not load here, so this older MLP is ` +
+          `the fallback your drawing uses — the CNN numbers in ` +
+          `the page notes above do not describe it. ` +
+          `Runs entirely in your browser.`;
+      } else if (mlpUsable) {
+        infoEl.textContent =
+          'The digit CNN did not load here, so the older MLP ' +
+          'fallback is what your drawing uses. ' +
+          'Runs entirely in your browser.';
+      } else {
+        infoEl.textContent =
+          'Digit model did not load here — neither the CNN nor ' +
+          'the fallback MLP is available, so digit drawing is ' +
+          'unavailable.';
       }
     }
 

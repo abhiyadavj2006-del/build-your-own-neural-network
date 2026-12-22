@@ -15,6 +15,11 @@ Optimisers
               ``neuralnet`` already uses: ``W -= lr * grad_w``)
 * Adam     -- adaptive moments, bias-corrected (Kingma & Ba, 2014)
 * RMSprop  -- decaying average of squared gradients (Hinton)
+* AdamW    -- Adam with decoupled weight decay
+              (Loshchilov & Hutter, 2017)
+* Muon     -- momentum + Newton-Schulz orthogonalization of the
+              update for 2-D weight matrices (helper:
+              ``newton_schulz_orthogonalize``)
 
 Schedules (queried once per epoch by the training loop)
 -------------------------------------------------------
@@ -133,6 +138,14 @@ def _sum_sq(struct):
 # Optimisers
 # ---------------------------------------------------------------------------
 
+def _check_lr(lr, where="lr"):
+    if lr < 0:
+        raise ValueError(
+            f"{where} must be >= 0, got {lr} (a negative lr trains "
+            "uphill, away from the answer)")
+    return lr
+
+
 class SGD:
     """Plain stochastic gradient descent: ``W -= lr * grad_w``.
 
@@ -141,11 +154,11 @@ class SGD:
     """
 
     def __init__(self, lr=0.01):
-        self.lr = lr
+        self.lr = _check_lr(lr)
 
     def step(self, layers, lr=None):
         """Apply one update to every trainable layer in ``layers``."""
-        lr = self.lr if lr is None else lr
+        lr = _check_lr(self.lr if lr is None else lr)
         for layer in layers:
             if not _is_trainable(layer):
                 continue
@@ -179,7 +192,7 @@ class Adam:
             raise ValueError(f"beta1 must be in [0, 1), got {beta1}")
         if not 0.0 <= beta2 < 1.0:
             raise ValueError(f"beta2 must be in [0, 1), got {beta2}")
-        self.lr = lr
+        self.lr = _check_lr(lr)
         self.beta1 = beta1
         self.beta2 = beta2
         self.eps = eps
@@ -197,7 +210,7 @@ class Adam:
 
     def step(self, layers, lr=None):
         """Apply one Adam update to every trainable layer in ``layers``."""
-        lr = self.lr if lr is None else lr
+        lr = _check_lr(self.lr if lr is None else lr)
         self.t += 1
         bc1 = 1.0 - self.beta1 ** self.t   # bias-correction denominators
         bc2 = 1.0 - self.beta2 ** self.t
@@ -241,7 +254,7 @@ class RMSprop:
     def __init__(self, lr=0.001, rho=0.9, eps=1e-8):
         if not 0.0 <= rho < 1.0:
             raise ValueError(f"rho must be in [0, 1), got {rho}")
-        self.lr = lr
+        self.lr = _check_lr(lr)
         self.rho = rho
         self.eps = eps
         self._state = {}                 # id(layer) -> (cache_w, cache_b)
@@ -256,7 +269,7 @@ class RMSprop:
 
     def step(self, layers, lr=None):
         """Apply one RMSprop update to every trainable layer."""
-        lr = self.lr if lr is None else lr
+        lr = _check_lr(self.lr if lr is None else lr)
         rho, eps = self.rho, self.eps
         for layer in layers:
             if not _is_trainable(layer):
@@ -297,7 +310,7 @@ class StepDecay:
             raise ValueError(f"drop_every must be >= 1, got {drop_every}")
         if not 0.0 < factor < 1.0:
             raise ValueError(f"factor must be in (0, 1), got {factor}")
-        self.lr0 = lr0
+        self.lr0 = _check_lr(lr0, 'lr0')
         self.drop_every = drop_every
         self.factor = factor
 
@@ -327,7 +340,7 @@ class CosineAnnealing:
             raise ValueError(f"T_max must be >= 1, got {T_max}")
         if cycle_mult < 1:
             raise ValueError(f"cycle_mult must be >= 1, got {cycle_mult}")
-        self.lr0 = lr0
+        self.lr0 = _check_lr(lr0, 'lr0')
         self.T_max = T_max
         self.eta_min = eta_min
         self.warm_restarts = warm_restarts
@@ -471,8 +484,9 @@ class EarlyStopping:
 # ---------------------------------------------------------------------------
 # AdamW and Muon -- appended 2026-12-02 (workstream 5)
 #
-# NOTE: the module docstring at the top of this file predates these two
-# optimisers and does not list them; see the class docstrings below.
+# NOTE: these two optimisers were appended after the rest of the file;
+# they are listed in the module docstring above and added to __all__
+# just below.
 # ---------------------------------------------------------------------------
 
 __all__ += ["AdamW", "Muon", "newton_schulz_orthogonalize"]
@@ -507,7 +521,7 @@ class AdamW:
         if weight_decay < 0.0:
             raise ValueError(
                 f"weight_decay must be >= 0, got {weight_decay}")
-        self.lr = lr
+        self.lr = _check_lr(lr)
         self.beta1 = beta1
         self.beta2 = beta2
         self.eps = eps
@@ -526,7 +540,7 @@ class AdamW:
 
     def step(self, layers, lr=None):
         """Apply one AdamW update to every trainable layer in ``layers``."""
-        lr = self.lr if lr is None else lr
+        lr = _check_lr(self.lr if lr is None else lr)
         self.t += 1
         bc1 = 1.0 - self.beta1 ** self.t   # bias-correction denominators
         bc2 = 1.0 - self.beta2 ** self.t
@@ -621,12 +635,17 @@ def newton_schulz_orthogonalize(G, steps=5):
     slope at zero for fast early progress. That polynomial has no
     fixed point at 1 (it maps 1 -> 0.701), so its singular values
     oscillate around 0.7-1.1 and never settle -- measured here on a
-    random 4x3 matrix, max |U^T U - I| = 0.26 after 5 steps. This
+    random 4x3 matrix, max |U^T U - I| = 0.26 after 5 steps (the
+    matrix/seed for that measurement was not recorded, so the
+    exact 0.26 cannot be reproduced from this docstring alone and
+    was not re-measured in the 2026-12-21 docstring audit; treat
+    it as an observed example, not a bound). This
     implementation instead uses the convergent quintic (15, -10, 3)/8,
     whose polynomial satisfies p(1) = 1 and p'(1) = 0, so it genuinely
-    converges to the polar factor: same matrix, max |U^T U - I| < 1e-3
-    after 5 steps. The optimizer behaviour is otherwise identical to
-    Muon (same momentum, same 0.2 * sqrt(max(m, n)) scaling); only
+    converges to the polar factor: same (unrecorded) matrix,
+    max |U^T U - I| < 1e-3 after 5 steps. The optimizer behaviour
+    is otherwise identical to Muon (same momentum, same
+    0.2 * sqrt(max(m, n)) scaling); only
     the orthogonalization is exact instead of approximate.
 
     A zero matrix has no direction to orthogonalize and is returned
@@ -711,7 +730,7 @@ class Muon:
                 f"weight_decay must be >= 0, got {weight_decay}")
         if ns_steps < 1:
             raise ValueError(f"ns_steps must be >= 1, got {ns_steps}")
-        self.lr = lr
+        self.lr = _check_lr(lr)
         self.momentum = momentum
         self.beta1 = momentum      # Adam moments reuse these names
         self.beta2 = beta2
@@ -747,7 +766,7 @@ class Muon:
 
     def step(self, layers, lr=None):
         """Apply one Muon update to every trainable layer in ``layers``."""
-        lr = self.lr if lr is None else lr
+        lr = _check_lr(self.lr if lr is None else lr)
         self.t += 1
         bc1 = 1.0 - self.beta1 ** self.t   # bias-correction denominators
         bc2 = 1.0 - self.beta2 ** self.t
@@ -794,3 +813,17 @@ class Muon:
         """Forget all momentum buffers and Adam moments."""
         self.t = 0
         self._state.clear()
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

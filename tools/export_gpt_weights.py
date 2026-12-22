@@ -47,6 +47,11 @@ CharTokenizer (sorted distinct chars) and must match the old file's
 GPT_CHARS exactly -- the script asserts that when a reference file is
 given as the third argument.
 
+Weights are rounded to 5 decimal places in the JS export (pilot
+21 Dec 2026: ~56% smaller file, val/real-word lagbhag wahi);
+the source JSON keeps full precision, so the export is NOT
+bit-exact vs the source (max per-weight error 5e-6).
+
 Does NOT back up the destination -- the caller must back it up first.
 
 Default header (no env): the first line names dst's basename and the
@@ -85,6 +90,25 @@ SHIPPED_PAIRS = {
     "gpt_lrdecay_weights.js": "gpt_model_lrdecay.json",
     "gpt_longrun_weights.js": "gpt_model_longrun_best.json",
 }
+
+
+# Demo weights 5 decimal par round hote hain (pilot 21 Dec 2026,
+# benchmarks/improvement_model_levers_2026-12-21.md): file ~56%
+# chhoti (2,300,071 -> 1,013,132 B longrun par), val loss
+# 1.636052 -> 1.636053, real-word 89.77% -> 89.70% -- bar MET.
+# Source data/*.json full precision par hi rehta hai; rounding
+# sirf demo JS export par hai. Max per-weight error 5e-6.
+ROUND_DP = 5
+
+
+def round_floats(o, dp=ROUND_DP):
+    if isinstance(o, float):
+        return round(o, dp)
+    if isinstance(o, list):
+        return [round_floats(v, dp) for v in o]
+    if isinstance(o, dict):
+        return {k: round_floats(v, dp) for k, v in o.items()}
+    return o
 
 
 def count_params(x):
@@ -175,7 +199,7 @@ def main():
                     + len("const GPT_CHARS = "):].split(";\n")[0])
         assert ref_chars == chars, "GPT_CHARS differs from reference file"
 
-    weights_out = dict(weights)
+    weights_out = round_floats(dict(weights))
     weights_out["num_parameters"] = n_params
 
     extra_header = os.environ.get("GPT_EXPORT_HEADER", "").strip()
@@ -185,6 +209,8 @@ def main():
             "GPT weights.\n"
             + "".join(f"// {line}\n"
                       for line in extra_header.splitlines())
+            + "// Weights rounded to 5 decimal places at export "
+            "(source JSON keeps full precision).\n"
             + f"// {n_params} parameters, vocab {cfg['vocab_size']}.\n"
         )
     else:
@@ -205,7 +231,9 @@ def main():
             "GPT weights.\n"
             f"// Exported from {src} (see {results_pointer} "
             "for the training run).\n"
-            f"// {n_params} parameters, vocab {cfg['vocab_size']}.\n"
+            "// Weights rounded to 5 decimal places at export "
+            "(source JSON keeps full precision).\n"
+            + f"// {n_params} parameters, vocab {cfg['vocab_size']}.\n"
         )
     body = (
         "const GPT_WEIGHTS = " + json.dumps(weights_out) + ";\n"

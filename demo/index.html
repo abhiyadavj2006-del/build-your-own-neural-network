@@ -4,25 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Build Your Own Neural Network — Demos: XOR, Digits, Letters, Words, GPT, GAN</title>
+<meta name="description" content="Interactive demos of neural networks built from scratch: an XOR visualizer, drawn digit, letter and word recognition, a Tiny Shakespeare GPT and a GAN that generates digits — all running in your browser.">
+<link rel="canonical" href="https://abhiyadav.cv/demo/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Build Your Own Neural Network — Demos: XOR, Digits, Letters, Words, GPT, GAN">
+<meta property="og:description" content="Interactive demos of neural networks built from scratch: an XOR visualizer, drawn digit, letter and word recognition, a Tiny Shakespeare GPT and a GAN that generates digits — all running in your browser.">
+<meta property="og:url" content="https://abhiyadav.cv/demo/">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23222'/%3E%3Cpath d='M18 20L32 32L46 32M18 44L32 32' stroke='%23999' stroke-width='3'/%3E%3Ccircle cx='18' cy='20' r='6' fill='%232980b9'/%3E%3Ccircle cx='18' cy='44' r='6' fill='%23c75000'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23fff'/%3E%3Ccircle cx='46' cy='32' r='6' fill='%232980b9'/%3E%3C/svg%3E">
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; max-width: 640px;
          margin: 2em auto; padding: 0 1em; color: #222; line-height: 1.5; }
   h1 { font-size: 1.5em; margin-bottom: 0.2em; }
   p { margin: 0.6em 0; }
-  canvas { border: 1px solid #999; border-radius: 6px; display: block;
+  canvas { border: 1px solid #767676; border-radius: 6px; display: block;
            margin: 1em 0 0.5em; max-width: 100%; height: auto;
            cursor: crosshair; background: #fafafa; }
   button { font: inherit; padding: 0.45em 1em; margin-right: 0.5em;
            border: 1px solid #888; border-radius: 6px; background: #fff;
-           cursor: pointer; }
+           cursor: pointer; min-height: 44px; box-sizing: border-box; }
   button:hover { background: #eee; }
+  :focus-visible { outline: 3px solid #2980b9; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: #222; color: #fff;
+                                border-color: #222; }
   #status, #result { font-size: 0.95em; color: #444; }
   #result { font-weight: 600; color: #111; min-height: 1.4em; }
   .legend { font-size: 0.9em; color: #555; }
   .swatch { display: inline-block; width: 12px; height: 12px;
             border-radius: 3px; vertical-align: middle; margin: 0 2px; }
-  code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; }
+  code { background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px;
+         overflow-wrap: anywhere; }
   hr { border: none; border-top: 1px solid #ddd; margin: 2em 0; }
+  .canvas-wrap { position: relative; display: inline-block; }
+  #digit-key-cursor { position: absolute; width: 14px; height: 14px;
+    border: 2px solid #c75000; border-radius: 50%;
+    transform: translate(-50%, -50%); pointer-events: none;
+    left: 50%; top: 50%; }
   .digit-wrap { display: flex; gap: 1.2em; align-items: flex-start; flex-wrap: wrap; }
   #digit-board { margin: 0; touch-action: none; }
   #digit-preview { margin: 0; cursor: default; image-rendering: pixelated; }
@@ -34,24 +51,38 @@
   .bar-fill { display: block; height: 100%; background: #2980b9; }
   .bar-pct { width: 4.5em; text-align: right; color: #555; font-size: 0.9em; }
   .preview-label { font-size: 0.9em; color: #555; margin: 0 0 0.4em; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px;
+                     overflow: hidden; clip: rect(0 0 0 0);
+                     white-space: nowrap; }
+  .skip-link { position: absolute; top: 0; left: 0; z-index: 10;
+               padding: 0.5em 1em; background: #222; color: #fff;
+               transform: translateY(-110%); }
+  .skip-link:focus { transform: none; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header>
 <h1 id="xor">Build Your Own Neural Network — XOR Visualizer</h1>
 <p>A 2 → 4 (tanh) → 1 (sigmoid) network, trained <b>entirely from scratch</b>
 in plain JavaScript — the same maths as the Python version in this repo
 (<code>src/neuralnet.py</code>). No libraries, no build step.</p>
 
+<nav aria-label="Demo pages">
 <p><b>All demos on one page:</b>
 <a href="#xor">XOR</a> ·
 <a href="#digit">Digits &amp; Letters &amp; Words</a> ·
 <a href="gpt.html">GPT</a> ·
 <a href="gan.html">GAN</a> ·
 <a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network/blob/main/quickstart.py">Python quickstart</a></p>
-
-<canvas id="board" width="480" height="480"></canvas>
-<p id="status"></p>
-<p id="result">Click anywhere on the canvas to classify a point.</p>
+</nav>
+</header>
+<main id="main" tabindex="-1">
+<section aria-label="XOR visualizer">
+<canvas id="board" width="480" height="480" tabindex="0" role="application" aria-label="XOR decision-boundary canvas. Click or tap a point to classify it, or focus this canvas and use the arrow keys to move the probe (Shift for bigger steps) and Enter or Space to classify; the result appears below the canvas."></canvas>
+<p class="legend">Keyboard: Tab to the XOR canvas, arrow keys move the probe, Enter/Space classifies it.</p>
+<p id="status" aria-live="polite"></p>
+<p id="result" aria-live="polite">Click anywhere on the canvas to classify a point.</p>
 <p>
   <button id="retrain" type="button">Retrain (new random seed)</button>
   <button id="clear" type="button">Clear my clicks</button>
@@ -59,7 +90,7 @@ in plain JavaScript — the same maths as the Python version in this repo
 <p class="legend">
   Background: what the network predicts everywhere —
   <span class="swatch" style="background:#2980b9"></span> class 0,
-  <span class="swatch" style="background:#e67e22"></span> class 1
+  <span class="swatch" style="background:#c75000"></span> class 1
   (darker = more confident). Numbered circles are the four XOR training
   points: (0,0)→0, (0,1)→1, (1,0)→1, (1,1)→0.
 </p>
@@ -68,7 +99,9 @@ numbered point. Click in the middle — watch how confident (or unsure)
 it is. Then hit <b>Retrain</b> and see a different network solve the
 same problem in its own way.</p>
 
+</section>
 <hr>
+<section aria-labelledby="digit">
 <h2 id="digit">Draw a digit, a letter, or a word</h2>
 <p>A second network, trained on real handwritten digits (MNIST) — a
 tiny CNN (14&times;14 &rarr; Conv2D 8&times;3&times;3 &rarr; MaxPool &rarr;
@@ -79,33 +112,39 @@ live, entirely in your browser. Switch to <b>Letters</b> and the same
 canvas runs a second CNN trained on the full EMNIST Letters dataset
 (124,800 handwritten letters, A–Z) instead — with its pair-specialist
 wrapper (GQ bias +0.75, Dec 2026) it scores 88.41% raw /
-88.39% canvas on its 20,800-image test set. Switch to <b>Words</b>
+88.39% canvas on its 20,800-image test set (main model alone:
+88.45% raw / 88.11% canvas; the +0.75 bias was picked on this test
+set, so the canvas gain is pilot-selected, not held-out-confirmed).
+Switch to <b>Words</b>
 and it splits your drawing into letters at the gaps between strokes
 and reads the whole word — experimental: on 200 synthetic test words
-it gets 51.5% fully right, because letter errors multiply.</p>
-<p>
+it gets 51.5% fully right (103/200; main letter model alone 50.0%, 100/200), because letter errors multiply.</p>
+<p role="group" aria-label="Drawing mode">
   <button id="digit-mode-btn" type="button" aria-pressed="true">Digits (0–9)</button>
   <button id="letter-mode-btn" type="button" aria-pressed="false">Letters (A–Z)</button>
   <button id="word-mode-btn" type="button" aria-pressed="false">Words (A–Z)</button>
 </p>
 <div class="digit-wrap">
-  <canvas id="digit-board" width="280" height="280"></canvas>
+  <span class="canvas-wrap"><canvas id="digit-board" width="280" height="280" tabindex="0" role="application" aria-label="Drawing canvas. Draw a digit, letter or word with your mouse or finger, or focus this canvas and draw with the keyboard: arrow keys move the pen (Shift for bigger steps), hold Space while moving to draw, Enter announces the guess; the guess appears below the canvas."></canvas><span id="digit-key-cursor" aria-hidden="true"></span></span>
   <div>
     <p class="preview-label">What the network sees (14&times;14):</p>
-    <canvas id="digit-preview" width="140" height="140"></canvas>
+    <canvas id="digit-preview" width="140" height="140" role="img" aria-label="Preview of the 14 by 14 image the network sees"></canvas>
   </div>
 </div>
 <p id="digit-result">Draw a digit (0–9) on the canvas.</p>
+<p class="legend">Keyboard: Tab to the drawing canvas, arrow keys move the orange pen ring, hold <b>Space</b> while moving to draw, <b>Enter</b> announces the guess. Clear button se board saaf hota hai.</p>
+<p id="digit-key-status" class="visually-hidden" aria-live="polite"></p>
+<p id="digit-announce" class="visually-hidden" aria-live="polite"></p>
 <div id="digit-top3"></div>
 <p>
-  <button id="digit-clear" type="button">Clear</button>
+  <button id="digit-clear" type="button" aria-label="Clear the drawing canvas">Clear</button>
 </p>
 <p id="digit-info" class="legend"></p>
 <p class="legend">How it works: your drawing is cropped to the ink,
 scaled into a 20&times;20 box centred in a 28&times;28 grid (the way MNIST
 digits are normalised), then 2&times;2-averaged down to 14&times;14 — the
 exact preprocessing the model was trained on. Centre the digit, fill
-the canvas, and use a single stroke where you can. Measured: 96.87%
+the canvas, and use a single stroke where you can. Measured (this demo CNN, not the separate benchmark CNN at 98.17% or the MLP at 96.31%): 96.87%
 raw / 97.02% canvas on the full 10,000-image MNIST test set, and 5/5
 on hand-drawn digits in a live browser test. The demo used to
 run a tiny MLP here, but it was fragile on real hand-drawn digits —
@@ -117,50 +156,72 @@ letters at the empty columns between strokes, each letter is
 normalised the same way and read by the letter CNN, and the letters
 are joined into a word — leave a clear gap between letters, and
 expect about half of words to come out fully right: on 200 synthetic
-test words it reads 51.5% fully correct and 87.6% of letters right,
+test words it reads 51.5% fully correct (103/200; main letter model alone 50.0%, 100/200) and 87.6% of letters right (833/951),
 and real handwriting (touching, slanted letters) is harder than the
-synthetic test, not easier.</p>
+synthetic test, not easier. If a model file fails to load (or loads
+corrupt — the page shape-checks every weights file), the card
+below the canvas says which fallback is actually in use (the old MLP
+for digits, the main letter model alone for letters/words) or that
+the model did not load — the numbers above describe the full
+models.</p>
 
+</section>
+<section aria-labelledby="more-demos">
 <h2 id="more-demos">More demos</h2>
 <p><a href="#xor">XOR visualizer ↑</a> — click the canvas: a tiny 2 → 4 → 1 network, trained from scratch in plain JavaScript, classifies every point live. Retrain with a new seed and watch a different network solve the same problem.</p>
 
-<p><a href="#digit">Digits, Letters &amp; Words ↑</a> — draw a digit (0–9), a letter (A–Z), or a whole word and a small CNN reads it live. Digits: 96.87% raw / 97.02% canvas on the full 10,000-image MNIST test set, 5/5 on hand-drawn digits in a live browser test. Letters: 88.41% raw / 88.39% canvas on the full 20,800-image EMNIST Letters test set (pair-specialist wrapper, GQ bias +0.75). Words is experimental: 51.5% fully right on 200 synthetic test words, and touching letters break it.</p>
+<p><a href="#digit">Digits, Letters &amp; Words ↑</a> — draw a digit (0–9), a letter (A–Z), or a whole word and a small CNN reads it live. Digits (demo CNN; separate benchmark CNN 98.17%, MLP 96.31%): 96.87% raw / 97.02% canvas on the full 10,000-image MNIST test set, 5/5 on hand-drawn digits in a live browser test. Letters: 88.41% raw / 88.39% canvas on the full 20,800-image EMNIST Letters test set (pair-specialist wrapper, GQ bias +0.75; main model alone 88.45% / 88.11%, and the +0.75 bias was picked on this test set — pilot-selected, not held-out-confirmed). Words is experimental: 51.5% fully right (103/200; main letter model alone 50.0%, 100/200) on 200 synthetic test words, and touching letters break it.</p>
 
-<p><a href="gpt.html">Tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser. Honest status: a fresh model on the full Tiny Shakespeare corpus, 15,000 total steps, best val loss 1.62 at step 14,250 (down from 1.72 for the previous 5,250-step excerpt model); real-word fraction 77.6% at that point vs 83.5% before (small samples), and the text is still garbled with no coherent sentences — the page says so.</p>
+<p><a href="gpt.html">Tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser. Honest status: a fresh model on the full Tiny Shakespeare corpus, 15,000 total steps, best val loss 1.6178 at step 14,250 (down from 1.7238 for the previous 5,250-step excerpt model); big-sample real-word fraction 83.19% vs 84.29% before (~1,200 words each, difference not statistically significant), and the text is still garbled with no coherent sentences — the page says so.</p>
 
 <p><a href="gan.html">GAN v6 demo →</a> — pick a digit and the
 conditional DCGAN from <code>src/gan_v6.py</code> draws it live in
 your browser (weights ship with the page). Trained on the full
 60,000-image MNIST set with per-class feature matching: samples are
 readable digits, thicker and noisier than real MNIST — recognised
-99.0% by the training critic, 96–97% by independent classifiers.
+99.0% by the training critic, 97.0% (MLP) / 96.2% (CNN) by independent classifiers.
 The discriminator collapsed in training; the page says so.</p>
 
 <p><b>Prefer Python?</b> Every demo above has a 3-line Python twin:
-<code>python3 quickstart.py</code> runs XOR + MNIST + GPT in ~40&nbsp;seconds,
+<code>python3 quickstart.py</code> runs XOR + MNIST + GPT in ~45&nbsp;seconds
+(first run downloads MNIST),
 and <code>examples/</code> has one runnable script per task
-(digits, letters, words, fashion, CIFAR-10, GPT, GAN, regression).
+(XOR, digits, letters, words, fashion, CIFAR-10, iris, GPT, GAN, regression).
 Pre-trained models load in one line: <code>from nn import load;
-load("mnist")</code>.</p>
+load("mnist")</code> (the MLP, 96.31% — not the demo CNN above; <code>load("digit-cnn")</code> is the demo model).</p>
+
+</section>
+</main>
+<footer>
+<p class="legend">Dataset credits: MNIST — LeCun, Cortes and Burges; EMNIST Letters — Cohen et al. (2017), built on NIST Special Database 19.</p>
 
 <p><a href="https://github.com/abhiyadavj2006-del/build-your-own-neural-network">Back to the repository →</a></p>
+</footer>
 
-<script src="nn.js"></script>
-<script src="script.js"></script>
-<script src="digit_weights.js"></script>
-<script src="cnn_digit_weights.js"></script>
-<script src="cnn_digit.js"></script>
-<script src="letter_weights.js"></script>
-<script src="letter_specialist_li_weights.js"></script>
-<script src="letter_specialist_gq_weights.js"></script>
-<script src="cnn_letter.js"></script>
-<script src="word.js"></script>
-<!-- digit.js is version-pinned (?v=3): browsers and the Pages CDN
-     cache the file, and on 2026-12-05 a live re-test ran a STALE
-     cached copy of digit.js (pre-mask) minutes after the fix was
-     pushed, showing the old "HHI" preview bug even though the fixed
-     file was already live on the server. Bump the version whenever
-     digit.js changes so a live test can never run a stale copy. -->
-<script src="digit.js?v=3"></script>
+<script src="nn.js?v=1"></script>
+<script src="script.js?v=3"></script>
+<script src="digit_weights.js?v=1"></script>
+<script src="cnn_digit_weights.js?v=1"></script>
+<script src="cnn_digit.js?v=2"></script>
+<script src="letter_weights.js?v=2"></script>
+<script src="letter_specialist_li_weights.js?v=1"></script>
+<script src="letter_specialist_gq_weights.js?v=2"></script>
+<script src="cnn_letter.js?v=2"></script>
+<script src="word.js?v=2"></script>
+<!-- Every script on this page is version-pinned (digit.js ?v=10;
+     cnn_digit.js, cnn_letter.js and word.js ?v=2 since the
+     corrupt-weights guards; script.js ?v=3 and digit.js ?v=10
+     since the 2026-12-21 keyboard-canvas access fix
+     (script.js ?v=2 was the orange-contrast fix); nn.js and the other weights
+     files ?v=1, letter_weights.js and
+     letter_specialist_gq_weights.js ?v=2 since the
+     2026-12-21 header-comment fix): browsers
+     and the Pages CDN cache the files, and on 2026-12-05 a live
+     re-test ran a STALE cached copy of digit.js (pre-mask) minutes
+     after the fix was pushed, showing the old "HHI" preview bug
+     even though the fixed file was already live on the server.
+     Bump the version whenever these files change so a live test
+     can never run a stale copy. -->
+<script src="digit.js?v=10"></script>
 </body>
 </html>

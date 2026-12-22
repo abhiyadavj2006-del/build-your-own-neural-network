@@ -35,6 +35,15 @@ Architecture (defaults, the benchmark config)::
            -> final LayerNorm
            -> lm_head (vocab x n_embd) -> next-token logits
 
+Honest results (recorded 2026-12-21; not re-measured here): the
+shipped long-run model's best validation loss is 1.6178 (best step
+14,250). Its generated text's real-word rate is 83.19% (995/1,196)
+vs 84.29% (1,030/1,222) for the baseline -- a -1.09
+percentage-point difference that is NOT statistically significant --
+and the generated text is still garbled. This is a small
+character-level model, not a usable language model; see README.md
+and benchmarks/ for the full measured record.
+
 Run:  python3 benchmarks/run_gpt.py
 Test: python3 tests/run_tests.py   (or python3 tests/test_gpt.py)
 """
@@ -124,6 +133,22 @@ def _adam_update(param, grad, m, v, lr, b1, b2, bc1, bc2, eps):
             param[i] -= lr * m_hat / (math.sqrt(v_hat) + eps)
 
 
+def _apply_decay_2d(struct, coef):
+    """Decoupled weight decay on 2-D parameters only (matrices).
+
+    ``struct`` is a weight matrix (list of lists): every scalar is
+    shrunk by ``coef * value`` in place. A flat 1-D list (biases,
+    LayerNorm gamma/beta) is left untouched -- standard AdamW
+    practice decays matrices only. Returns True if decay applied.
+    """
+    if not struct or not isinstance(struct[0], list):
+        return False
+    for row in struct:
+        for j in range(len(row)):
+            row[j] -= coef * row[j]
+    return True
+
+
 class Adam:
     """Adam (Kingma & Ba, 2014), same maths as src/optimizers.py.
 
@@ -131,17 +156,27 @@ class Adam:
     the shape ``TransformerEncoderBlock`` exposes its weights in --
     and updates every parameter in place, keeping per-weight first
     and second moment estimates keyed by ``id(parameter)``.
+
+    ``weight_decay`` is decoupled (AdamW-style): each step, matrices
+    are shrunk by ``lr * weight_decay * param`` BEFORE the Adam
+    moment update, so the decay does not enter the moments. It
+    defaults to 0.0 (off -- previous behaviour exactly).
     """
 
-    def __init__(self, lr=0.003, beta1=0.9, beta2=0.999, eps=1e-8):
+    def __init__(self, lr=0.003, beta1=0.9, beta2=0.999, eps=1e-8,
+                 weight_decay=0.0):
         if not 0.0 <= beta1 < 1.0:
             raise ValueError(f"beta1 must be in [0, 1), got {beta1}")
         if not 0.0 <= beta2 < 1.0:
             raise ValueError(f"beta2 must be in [0, 1), got {beta2}")
+        if weight_decay < 0.0:
+            raise ValueError(
+                f"weight_decay must be >= 0, got {weight_decay}")
         self.lr = lr
         self.beta1 = beta1
         self.beta2 = beta2
         self.eps = eps
+        self.weight_decay = weight_decay
         self.t = 0
         self._state = {}  # id(param) -> (m, v)
 
@@ -151,7 +186,10 @@ class Adam:
         b1, b2, eps = self.beta1, self.beta2, self.eps
         bc1 = 1.0 - b1 ** self.t
         bc2 = 1.0 - b2 ** self.t
+        wd = self.weight_decay
         for param, grad in pairs:
+            if wd > 0.0:
+                _apply_decay_2d(param, lr * wd)
             state = self._state.get(id(param))
             if state is None:
                 state = (_zeros_like(param), _zeros_like(param))
@@ -223,7 +261,7 @@ class GPT:
     """
 
     def __init__(self, vocab_size, n_layer=2, n_embd=64, n_head=4,
-                 block_size=64, d_ff=None, seed=42):
+                 block_size=64, d_ff=None, seed=42, dropout_p=0.0):
         self.vocab_size = vocab_size
         self.n_layer = n_layer
         self.n_embd = n_embd
@@ -231,6 +269,14 @@ class GPT:
         self.block_size = block_size
         self.d_ff = d_ff if d_ff is not None else 4 * n_embd
         self.seed = seed
+        # Dropout (default off: p=0.0 reproduces the old behaviour
+        # exactly). A dedicated RNG, seeded from the model seed, so
+        # dropout draws never disturb the batch-sampling RNG or the
+        # weight-init RNG. ``training`` gates dropout: train_step()
+        # turns it on, evaluate()/generate() turn it off.
+        self.dropout_p = dropout_p
+        self.dropout_rng = random.Random(seed + 777)
+        self.training = True
         rng = random.Random(seed)
         lim_e = math.sqrt(6.0 / (vocab_size + n_embd))
         self.tok_emb = [[rng.uniform(-lim_e, lim_e) for _ in range(n_embd)]
@@ -238,7 +284,8 @@ class GPT:
         self.grad_tok_emb = _zeros_like(self.tok_emb)
         self.blocks = [TransformerEncoderBlock(
             n_embd, n_head, self.d_ff,
-            seed=seed + 100 + i, max_len=block_size)
+            seed=seed + 100 + i, max_len=block_size,
+            dropout_p=dropout_p, dropout_rng=self.dropout_rng)
             for i in range(n_layer)]
         self.ln_f = LayerNorm(n_embd)
         lim_h = math.sqrt(6.0 / (n_embd + vocab_size))
@@ -303,6 +350,7 @@ class GPT:
                 f"{self.block_size}")
         x = [list(self.tok_emb[t]) for t in ids]
         for blk in self.blocks:
+            blk.training = self.training
             x = blk.forward(x, causal=True)
         self.ln_f.begin_pass()
         h = [self.ln_f.forward(v) for v in x]
@@ -379,6 +427,7 @@ class GPT:
 
         Returns the mean per-sequence loss of the batch.
         """
+        self.training = True
         self.zero_grad()
         total = 0.0
         for ids in batch:
@@ -410,6 +459,7 @@ class GPT:
         rng = random.Random(seed)
         ids = list(prompt_ids)
         ctx_len = context or self.block_size
+        self.training = False  # generation never drops out
         for _ in range(n_new):
             ctx = ids[-ctx_len:]
             logits = self.forward(ctx)[-1]
@@ -450,6 +500,7 @@ class GPT:
                 "block_size": self.block_size,
                 "d_ff": self.d_ff,
                 "seed": self.seed,
+                "dropout_p": self.dropout_p,
             },
             "tok_emb": self.tok_emb,
             "blocks": [{
@@ -466,7 +517,12 @@ class GPT:
         }
 
     def set_weights(self, data):
-        """Load weights previously produced by get_weights()."""
+        """Load weights previously produced by get_weights().
+
+        ``dropout_p`` is training-time behaviour, not a weight, so a
+        mismatch there is ignored (and old files without the key
+        load fine).
+        """
         import copy
         cfg = data["config"]
         if cfg["vocab_size"] != self.vocab_size \
@@ -496,12 +552,12 @@ class GPT:
         self.b_head = list(data["b_head"])
 
     def save(self, path):
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(self.get_weights(), f)
 
     @classmethod
     def load(cls, path):
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         model = cls(**data["config"])
         model.set_weights(data)
@@ -529,7 +585,12 @@ def random_batch(data_ids, batch_size, block_size, rng):
 
 
 def evaluate(model, data_ids, batches, block_size, seed=999):
-    """Mean next-token loss over ``batches`` random windows (no training)."""
+    """Mean next-token loss over ``batches`` random windows (no training).
+
+    Evaluation always runs with dropout off, whatever the model's
+    training flag was.
+    """
+    model.training = False
     rng = random.Random(seed)
     total = 0.0
     for _ in range(batches):
@@ -570,3 +631,17 @@ def train_gpt(model, train_ids, val_ids, steps=30, batch_size=4,
         log_fn(f"  final val loss: {history['val_loss_final']:.4f}")
     history["final_train_loss"] = history["train_losses"][-1]
     return history
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

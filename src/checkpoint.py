@@ -42,6 +42,13 @@ class with ``.W`` / ``.b``, ``save_model`` records it generically by
 class name; ``load_model`` rebuilds it when the class can be found in
 ``layers`` or ``sequence``, and otherwise raises a clear error.
 Unknown layer types on load are a hard error, never a silent skip.
+A *missing* layers.py/sequence.py is fine (checkpoint.py copied on
+its own still checkpoints Dense/Activation networks), but a module
+that is present and fails to import -- or imports without one of the
+expected layer classes -- is NOT swallowed: a warning naming the
+original error is issued at import time, and save/load of an affected
+layer type repeats that error instead of claiming the type is simply
+unknown or weightless.
 
 A corrupted file is also a hard error: truncated JSON, a wrong
 top-level shape, a missing weight matrix, or a weight matrix whose
@@ -50,9 +57,11 @@ saying what is wrong, instead of silently producing a broken network.
 """
 
 import json
+import math
 import os
 import random
 import sys
+import warnings
 
 try:
     from .neuralnet import ACTIVATIONS, Dense, Activation, NeuralNetwork
@@ -67,21 +76,58 @@ CHECKPOINT_FORMAT = "neuralnet-checkpoint-v1"
 
 # ---------------------------------------------------------------------------
 # Defensive imports of the (optional) advanced-layer modules.
-# Missing modules are fine -- those layer types are simply unavailable.
+# A module that is simply absent is fine -- those layer types are
+# unavailable and core Dense/Activation checkpointing still works.
+# A module that is present but broken (its own imports fail) is a
+# different thing: swallowing that would silently drop shipped layer
+# types and leave the user with misleading "unknown type" errors, so
+# the original error is recorded in _OPTIONAL_PROBLEMS, warned about
+# here, and repeated by save/load when an affected type is used.
 # ---------------------------------------------------------------------------
+
+# Advanced layer class -> module that is supposed to provide it.
+_ADVANCED_MODULE_OF = {
+    "Conv2D": "layers", "MaxPool2D": "layers", "BatchNorm": "layers",
+    "Dropout": "layers", "ResidualBlock": "layers",
+    "RNNCell": "sequence", "LSTMCell": "sequence",
+    "LayerNorm": "sequence", "MultiHeadAttention": "sequence",
+    "TransformerEncoderBlock": "sequence",
+}
+
+# module name -> why its advanced layers are unavailable, when the
+# module was found but broken (absent modules are not recorded).
+_OPTIONAL_PROBLEMS = {}
+
 
 def _optional_modules():
     modules = {}
     for name in ("layers", "sequence"):
-        try:
-            __import__(name)
-            modules[name] = sys.modules[name]
-        except ImportError:
+        broken = None
+        for candidate in (name, f"src.{name}"):
             try:
-                __import__(f"src.{name}")
-                modules[name] = sys.modules[f"src.{name}"]
-            except ImportError:
-                pass
+                __import__(candidate)
+            except ImportError as exc:
+                # Truly absent (the candidate itself, or the src
+                # package around it, does not exist): try the other
+                # spelling, then accept the module as optional.
+                if exc.name in (candidate, "src"):
+                    continue
+                # Present but its own imports failed: remember the
+                # first such error instead of swallowing it.
+                if broken is None:
+                    broken = exc
+                continue
+            modules[name] = sys.modules[candidate]
+            break
+        if name not in modules and broken is not None:
+            detail = (f"src/{name}.py is present but failed to "
+                      f"import: {type(broken).__name__}: {broken}")
+            _OPTIONAL_PROBLEMS[name] = detail
+            warnings.warn(
+                f"checkpoint: {detail} -- its layer types cannot be "
+                "checkpointed or loaded until that import is fixed "
+                "(core Dense/Activation checkpointing still works)",
+                RuntimeWarning, stacklevel=2)
     return modules
 
 
@@ -99,13 +145,36 @@ def _find_layer_class(type_name):
 
 # Advanced layer classes from layers.py / sequence.py, when present.
 _ADVANCED_CLASSES = {
-    name: _find_layer_class(name)
-    for name in ("Conv2D", "MaxPool2D", "BatchNorm", "Dropout",
-                 "ResidualBlock",
-                 "RNNCell", "LSTMCell", "LayerNorm",
-                 "MultiHeadAttention", "TransformerEncoderBlock")
+    name: _find_layer_class(name) for name in _ADVANCED_MODULE_OF
 }
 _ADVANCED_CLASSES = {k: v for k, v in _ADVANCED_CLASSES.items() if v}
+
+# A module that imported but no longer provides an expected class
+# (renamed/removed) is broken, not optional: say so, with the class
+# name, instead of letting that type quietly vanish.
+for _cls_name, _mod_name in _ADVANCED_MODULE_OF.items():
+    if (_mod_name in _OPTIONAL_MODULES
+            and _cls_name not in _ADVANCED_CLASSES):
+        _detail = (f"src/{_mod_name}.py imported but provides no "
+                   f"{_cls_name} class (renamed or removed?)")
+        _OPTIONAL_PROBLEMS.setdefault(_mod_name, _detail)
+        warnings.warn(
+            f"checkpoint: {_detail} -- {_cls_name} layers cannot be "
+            "checkpointed or loaded until that is fixed",
+            RuntimeWarning, stacklevel=2)
+del _cls_name, _mod_name
+
+
+def _advanced_unavailable_detail(type_name):
+    """Why an advanced layer type is unavailable, for error messages."""
+    mod_name = _ADVANCED_MODULE_OF.get(type_name)
+    if mod_name is None:
+        return ""
+    problem = _OPTIONAL_PROBLEMS.get(mod_name)
+    if problem:
+        return f" ({problem})"
+    return (f" (src/{mod_name}.py is not present here, so "
+            f"{type_name} is unavailable)")
 
 
 def _to_floats(value):
@@ -116,10 +185,17 @@ def _to_floats(value):
     """
     if isinstance(value, list):
         return [_to_floats(v) for v in value]
+    if isinstance(value, bool):
+        raise ValueError(f"non-numeric weight {value!r}")
     try:
-        return float(value)
+        out = float(value)
     except (TypeError, ValueError):
         raise ValueError(f"non-numeric weight {value!r}") from None
+    if not math.isfinite(out):
+        raise ValueError(
+            f"non-finite weight {value!r} (NaN/Inf in a checkpoint "
+            "means the file is corrupted or training diverged)")
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -139,6 +215,16 @@ def _serialise_layer(layer):
         return {"type": "Activation", "name": layer.name}
     if type(layer).__name__ in _ADVANCED_CLASSES:
         return _serialise_advanced(layer)
+    if type(layer).__name__ in _ADVANCED_MODULE_OF:
+        # A known advanced type whose class could not be imported:
+        # refuse here, with the real reason, instead of writing a
+        # generic entry load_model could never rebuild (or claiming
+        # the layer has no weights).
+        raise ValueError(
+            f"cannot checkpoint layer of type "
+            f"{type(layer).__name__!r}: that advanced layer type is "
+            f"unavailable here"
+            f"{_advanced_unavailable_detail(type(layer).__name__)}")
     # Any other layer with weights/biases: record it generically so a
     # future load can rebuild it by class name (see _find_layer_class).
     if hasattr(layer, "W") and hasattr(layer, "b"):
@@ -281,8 +367,22 @@ def save_model(net, path):
         if output is not None:
             arch["output"] = output
         data["architecture"] = arch
-    with open(path, "w") as f:
-        json.dump(data, f, indent=2)
+    # A diverged (NaN/Inf) model must fail HERE, loudly, instead of
+    # writing a checkpoint that load_model would then reject.
+    def _assert_finite(value):
+        if isinstance(value, dict):
+            for v in value.values():
+                _assert_finite(v)
+        elif isinstance(value, list):
+            for v in value:
+                _assert_finite(v)
+        elif isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(
+                "cannot checkpoint non-finite weights (NaN/Inf -- "
+                "training diverged?); no file written")
+    _assert_finite(data)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, allow_nan=False)
         f.write("\n")
     return path
 
@@ -301,18 +401,18 @@ def _check_matrix(value, rows, cols, where):
                    for row in value)):
         _fail(f"{where} must be a {rows}x{cols} matrix of numbers")
     try:
-        return [[float(v) for v in row] for row in value]
-    except (TypeError, ValueError):
-        _fail(f"{where} contains a non-numeric weight")
+        return _to_floats(value)
+    except ValueError as exc:
+        _fail(f"{where} contains a bad weight: {exc}")
 
 
 def _check_vector(value, length, where):
     if not isinstance(value, list) or len(value) != length:
         _fail(f"{where} must be a vector of {length} numbers")
     try:
-        return [float(v) for v in value]
-    except (TypeError, ValueError):
-        _fail(f"{where} contains a non-numeric bias")
+        return _to_floats(value)
+    except ValueError as exc:
+        _fail(f"{where} contains a bad bias: {exc}")
 
 
 def _load_dense(entry, i):
@@ -362,8 +462,9 @@ def _load_advanced(entry, i):
     where = f"layers[{i}] ({name})"
     cls = _ADVANCED_CLASSES.get(name)
     if cls is None:
-        _fail(f"{where}: layer type {name!r} needs src/layers.py, "
-              "which is not importable here")
+        _fail(f"{where}: layer type {name!r} needs "
+              f"src/{_ADVANCED_MODULE_OF[name]}.py, which is not "
+              f"importable here{_advanced_unavailable_detail(name)}")
     if name == "Conv2D":
         for key in ("in_channels", "out_channels", "kernel_size",
                     "stride", "padding", "W", "b"):
@@ -498,8 +599,12 @@ def _load_generic(entry, i):
     where = f"layers[{i}] ({entry.get('type', '?')})"
     cls = _find_layer_class(entry["type"])
     if cls is None:
+        detail = ""
+        if _OPTIONAL_PROBLEMS:
+            detail = ("; note: " + "; ".join(
+                _OPTIONAL_PROBLEMS.values()))
         _fail(f"{where}: unknown layer type {entry['type']!r} -- "
-              "no such class in neuralnet, layers or sequence")
+              f"no such class in neuralnet, layers or sequence{detail}")
     for key in ("W", "b"):
         if key not in entry:
             _fail(f"{where} is missing {key!r}")
@@ -544,7 +649,7 @@ def load_model(path):
     or half-loaded network.
     """
     try:
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             raw = f.read()
     except FileNotFoundError:
         raise
@@ -612,3 +717,17 @@ def load_model(path):
     net.loss = loss
     net.rng = random.Random(0)
     return net
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

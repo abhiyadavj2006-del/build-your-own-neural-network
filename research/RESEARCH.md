@@ -1,12 +1,23 @@
 # Research: How to Leave No Limitations in `build-your-own-neural-network`
 
+> **Historical note (added 2026-12-21):** This is the original 2 Dec 2026 research note; its numbers describe that date, not today.
+> For the current state, see the README and the model registry.
+> Jo kaam neeche present tense me "gap / in progress / not yet"
+> likha hai, woh 2 Dec 2026 ki haalat thi. Uske baad woh kaam
+> poora ho chuka hai: full 60k MNIST run, CIFAR-10, Fashion-MNIST,
+> EMNIST Letters, char-GPT (15,000 steps, val 1.6178), GAN v6
+> (readable digits, independent MLP 97.0% / CNN 96.2%), autograd,
+> C accelerator aur live browser demo (https://abhiyadav.cv/demo/)
+> sab ho chuke hain — current numbers README me hain, is file ke
+> present-tense daave aaj ke daave NAHI hain.
+
 Date: 2026-12-02. Researcher note: every factual claim below comes from a source
 actually read during this research (URLs in §7). Numbers attributed to other
 projects are their authors' own reported numbers, not ours. Where a source is a
 content-farm style page (notably johal.in), that is flagged and its numbers are
 treated as low-confidence.
 
-## Our current position (verified 2026-12-02)
+## Our position then (verified 2026-12-02; historical, aaj ki haalat nahi)
 
 Pure Python, standard library only — no NumPy, no PyTorch, no scikit-learn.
 130/130 tests pass. Measured: XOR 100%, Iris test 100% (30/30), MNIST MLP
@@ -16,7 +27,8 @@ LSTMCell, LayerNorm, MultiHeadAttention, TransformerEncoderBlock. Optimizers:
 SGD, Adam, RMSprop + step/cosine schedules, gradient clipping, early stopping,
 JSON checkpoints (bit-identical roundtrips). Browser demo: XOR visualizer +
 handwritten-digit canvas (JS port verified via Node only, not a real browser
-yet). Full 60k MNIST run is in progress separately. Known limits: pure Python
+yet). Full 60k MNIST run was in progress separately then (baad me
+poora ho gaya). Known limits then: pure Python
 is slow (~4.3 ms/sample MLP, ~8.5 ms/sample CNN); images downscaled to 14×14;
 small models only; MNIST only; no CIFAR-10; no ResNet/GAN/seq2seq; no GPU;
 demo untested in a real browser.

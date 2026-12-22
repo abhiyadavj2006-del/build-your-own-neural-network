@@ -192,14 +192,15 @@ def main():
     print("  python3 examples/gpt_example.py     -- pre-trained GPT "
           "samples + 30-step training (~1-2 minute lagega)")
     print("  python3 examples/gan_example.py     -- generated digits "
-          "(fresh clone me repo files se chalta hai)")
+          "(gan-v6, fresh clone me chalta hai)")
     print("  Ya Python me pre-trained model load karo: "
           "import sys; sys.path.insert(0, 'src'); "
           "from nn import load; print(load('mnist-cnn').summary())")
     print("  Registry me kul 15 models hain; fresh clone me 14/15 "
-          "repo files se chalte hain, sirf gan v1 local/Hugging "
-          "Face-only hai (21 Dec 2026 audit -- list_models() har "
-          "ek ki fresh-clone haalat khud batata hai):")
+          "chalte hain, sirf gan v1 local/Hugging Face-only hai "
+          "(push se pehle GitHub clone 11/15 tha, woh number ab "
+          "purana hai -- list_models() har ek ki fresh-clone "
+          "haalat khud batata hai):")
     print("    import sys; sys.path.insert(0, 'src'); "
           "from nn import list_models; list_models()")
     print("=" * 64)

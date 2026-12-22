@@ -8,8 +8,9 @@ Why v3 exists
 ------------
 The vanilla GAN (v1) produced mode-collapsed bright noise
 (cosine 0.912 vs real 0.720). v2 fixed the diversity with minibatch
-discrimination (cosine 0.953 -> 0.654, CNN top class 94% -> 37%)
-but still produced NO recognisable digits -- diverse blobby noise --
+discrimination (cosine 0.912 in v1 -> 0.654 in v2, CNN top
+class 37%; v2's own E0 control was 0.953 / 94%) but still
+produced NO recognisable digits -- diverse blobby noise --
 and the run had to be STOPPED at epoch 6 of 12 because the
 discriminator dominated (D loss 1.03 -> 0.44, G loss 0.82 -> 1.73).
 The generator never got a signal about WHAT to draw: fooling D with
@@ -45,9 +46,10 @@ starve some classes in small batches and let G ignore them.
 
 Weights use a NEW format tag ("gan-weights-v3"): the generator's
 fc1 is 256x110 and the discriminator's fc1 is 256x794, so v1/v2
-readers (and demo/gan.js) must not mistake them for v1 weights.
-The generator port for the demo therefore lives in demo/gan_v3.js,
-not demo/gan.js.
+readers must not mistake them for v1 weights. There is no JS demo
+port of v3 in this repo (no demo/gan_v3.js); demo/gan.js now runs
+the v6 DCGAN from demo/gan_v6_weights.js and rejects any format
+other than gan-v6-weights-v1.
 
 Example
 -------
@@ -62,17 +64,30 @@ import json
 import math
 import random
 
-from gan_v2 import (
-    BatchedAdam,
-    BatchedDense,
-    MinibatchDiscrimination,
-    MinibatchStddev,
-    _leaky_backward,
-    _leaky_forward,
-    _tanh_backward,
-    _tanh_forward,
-    matmul_backend,
-)
+try:
+    from .gan_v2 import (
+        BatchedAdam,
+        BatchedDense,
+        MinibatchDiscrimination,
+        MinibatchStddev,
+        _leaky_backward,
+        _leaky_forward,
+        _tanh_backward,
+        _tanh_forward,
+        matmul_backend,
+    )
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from gan_v2 import (
+        BatchedAdam,
+        BatchedDense,
+        MinibatchDiscrimination,
+        MinibatchStddev,
+        _leaky_backward,
+        _leaky_forward,
+        _tanh_backward,
+        _tanh_forward,
+        matmul_backend,
+    )
 
 __all__ = [
     "Generator3",
@@ -277,10 +292,13 @@ class Discriminator3:
         -- it would cheat by reading the requested label straight
         out of its input, the classifier loss would be ~0, and the
         generator would get no shape signal at all.) The extra fc1
-        pass costs ~30% more compute; fc1's cached input is restored
-        to the labelled Xin afterwards so the BCE backward (which
-        reads the cache) stays correct, and backward_cls swaps the
-        zero-label input back in while it runs.
+        pass costs ~30% more compute (an approximate estimate; the
+        basis -- which total it is 30% of, and on what machine/date
+        -- was not recorded with the claim and it was not
+        re-measured in the 2026-12-21 docstring audit); fc1's cached
+        input is restored to the labelled Xin afterwards so the BCE
+        backward (which reads the cache) stays correct, and
+        backward_cls swaps the zero-label input back in while it runs.
         """
         Xin = _concat_rows(X, self.image_dim, Y, self.num_classes, bsz)
         h = _leaky_forward(self.fc1.forward(Xin, bsz), self.alpha)
@@ -408,10 +426,16 @@ class Discriminator3:
     def adam_pairs_bce(self):
         """(weights, grads) for the real/fake path only (fc1, fc2,
         minibatch T) -- the classifier head has its own optimiser
-        (see GANv3), because it must learn ~10x faster than the
-        BCE path: at lr_d=1e-4 it needs ~500 steps to move its
-        weights by one init-std, and a small experiment only has
-        ~117 D steps."""
+        (see GANv3), because it must learn much faster than the BCE
+        path (lr_cls defaults to 1e-3, i.e. ~10x the lr_d=1e-4 of
+        the v2 winning balance and 5x the constructor-default
+        lr_d=2e-4): at lr_d=1e-4 it would need on the order of
+        ~500 steps to move its weights by one init-std, while a
+        small experiment may only have on the order of ~117 D
+        steps. Those step counts are rough order-of-magnitude
+        estimates -- the experiment size behind ~117 was not
+        recorded with the claim and neither figure was re-measured
+        in the 2026-12-21 docstring audit."""
         pairs = []
         for layer in self.trainable_layers:
             pairs.extend(layer.adam_pairs())
@@ -448,8 +472,13 @@ class Discriminator3:
 class GANv3:
     """Conditional GAN (Mirza & Osindero, 2014) on MNIST.
 
-    Defaults reproduce the v2 winning balance (g_steps=3,
-    label_smoothing=0.1, lr_g=3e-4, lr_d=1e-4) with md_mode="none".
+    The defaults do NOT reproduce the v2 winning balance (g_steps=3,
+    label_smoothing=0.1, lr_g=3e-4, lr_d=1e-4). The actual defaults
+    are lr_g=lr_d=2e-4 (lr=2e-4, lr_g/lr_d=None) here and g_steps=1,
+    label_smoothing=0.0 in ``train()``, with md_mode="none" and
+    acgan=False. To use that winning balance, pass it explicitly:
+    ``GANv3(lr_g=3e-4, lr_d=1e-4)`` and
+    ``train(..., g_steps=3, label_smoothing=0.1)``.
     With ``acgan=True`` the discriminator also carries an auxiliary
     10-way classifier head (Odena et al., 2017): D is trained to
     classify real images (supervised cross-entropy, weight
@@ -494,8 +523,9 @@ class GANv3:
         self.opt_g = BatchedAdam(lr=self.lr_g)
         self.opt_d = BatchedAdam(lr=self.lr_d)
         # The classifier head learns on its own optimiser (see
-        # Discriminator3.adam_pairs_bce): it must move ~10x faster
-        # than the BCE path or it never leaves chance in a short run.
+        # Discriminator3.adam_pairs_bce): lr_cls=1e-3 by default,
+        # ~10x the winning-balance lr_d=1e-4 (5x the default
+        # lr_d=2e-4), or it never leaves chance in a short run.
         self.opt_cls = BatchedAdam(lr=self.lr_cls)
         self.rng = random.Random(seed + 1000)
         self.d_losses = []
@@ -640,14 +670,14 @@ class GANv3:
                       for i in range(self.num_classes)],
                 "b": list(layer.b),
             }
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         return path
 
     @classmethod
     def load_weights(cls, path):
         """Rebuild a GANv3 from a ``save_weights()`` JSON file."""
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("format") != "gan-weights-v3":
             raise ValueError(f"{path}: unknown weights format "
@@ -916,3 +946,17 @@ class GANv3:
                       f"D loss {d_epoch:.4f}  G loss {g_epoch:.4f}"
                       f"{extra}")
         return self.d_losses, self.g_losses
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

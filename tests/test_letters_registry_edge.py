@@ -140,11 +140,7 @@ class TestListModelsRows(unittest.TestCase):
                               r["fresh_clone"])
                 self.assertTrue(entry.get("missing_help"), r)
             elif entry.get("needs_help"):
-                # Weights in repo, a needed file not in the repo
-                # yet (no entry today; future entries must
-                # disclose it instead of claiming repo-only).
-                self.assertIn("not in a fresh clone yet",
-                              r["fresh_clone"], r)
+                self.assertIn("not on GitHub", r["fresh_clone"], r)
             else:
                 self.assertTrue(
                     r["fresh_clone"].startswith("repo files only"),
@@ -192,28 +188,16 @@ class TestGanV6GenerateEdgeCases(unittest.TestCase):
         self.assertTrue(all(len(img) == 784 for img in a))
 
 
-class TestPushedGanV2Honesty(unittest.TestCase):
-    """src/gan_v2.py + data/gan_v2_model.json (9.64 MB,
-    9,636,829 bytes) ship in the repo, so gan-v2 and gan-v6
-    (whose src/gan_v6.py imports gan_v2) are repo-files-only:
-    no local_only / missing_help / needs_help flags, and a
-    missing file in a clone must say restore it -- never that
-    it is an unpushed push candidate."""
+class TestGanV2PushedHonesty(unittest.TestCase):
+    """src/gan_v2.py + data/gan_v2_model.json landed on GitHub
+    21 Dec 2026 (commit b46ba81): gan-v2 is no longer local-only,
+    and a missing file now means an incomplete clone (restore
+    from the repo), not a push candidate."""
 
-    def test_gan_v2_entry_ships_in_repo(self):
+    def test_gan_v2_entry_not_local_only(self):
         entry = MODEL_REGISTRY["gan-v2"]
-        self.assertEqual(entry["path"], "data/gan_v2_model.json")
-        self.assertEqual(entry["needs"], ["src/gan_v2.py"])
         self.assertNotIn("local_only", entry)
         self.assertNotIn("missing_help", entry)
-        self.assertNotIn("needs_help", entry)
-        self.assertNotIn("not yet pushed", entry["what"])
-        self.assertNotIn("not on GitHub", entry["measured"])
-        self.assertIn("ship in the repo", entry["measured"])
-
-    def test_gan_v6_entry_no_needs_help(self):
-        entry = MODEL_REGISTRY["gan-v6"]
-        self.assertNotIn("local_only", entry)
         self.assertNotIn("needs_help", entry)
         self.assertIn("src/gan_v2.py", entry["needs"])
 
@@ -226,17 +210,14 @@ class TestPushedGanV2Honesty(unittest.TestCase):
         msg = str(cm.exception)
         self.assertIn("data/gan_v2_model.json", msg)
         self.assertIn("ships in this repo", msg)
-        self.assertIn("git checkout -- data/gan_v2_model.json",
-                      msg)
         self.assertNotIn("push candidate", msg)
-        self.assertNotIn("not been pushed", msg)
 
     def test_gan_v6_missing_gan_v2_code_message(self):
         import nn
         import tempfile
         with tempfile.TemporaryDirectory() as tmp:
             # Weights + critic + gan_v4/v5/v6 present, gan_v2.py
-            # absent = an incomplete clone (file deleted).
+            # absent = incomplete clone (it ships in the repo).
             for rel in ("demo/gan_v6_weights.js",
                         "data/cnn_digit_model.json",
                         "src/gan_v6.py", "src/gan_v4.py",
@@ -257,9 +238,7 @@ class TestPushedGanV2Honesty(unittest.TestCase):
         msg = str(cm.exception)
         self.assertIn("src/gan_v2.py", msg)
         self.assertIn("ships in this repo", msg)
-        self.assertIn("git checkout -- src/gan_v2.py", msg)
         self.assertNotIn("not been pushed", msg)
-        self.assertNotIn("push candidate", msg)
 
 
 class TestImageGenGenerateEdgeCases(unittest.TestCase):

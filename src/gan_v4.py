@@ -60,8 +60,12 @@ import json
 import math
 import random
 
-from gan_v2 import BatchedAdam, BatchedDense, _leaky_backward, _leaky_forward
-from gan_v2 import _matmul, _tanh_backward, _tanh_forward, _transpose
+try:
+    from .gan_v2 import BatchedAdam, BatchedDense, _leaky_backward, _leaky_forward
+    from .gan_v2 import _matmul, _tanh_backward, _tanh_forward, _transpose
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from gan_v2 import BatchedAdam, BatchedDense, _leaky_backward, _leaky_forward
+    from gan_v2 import _matmul, _tanh_backward, _tanh_forward, _transpose
 
 __all__ = [
     "BatchedConv2D",
@@ -72,7 +76,10 @@ __all__ = [
     "matmul_backend",
 ]
 
-from gan_v2 import matmul_backend  # noqa: E402  (re-exported for drivers)
+try:
+    from .gan_v2 import matmul_backend  # noqa: E402  (re-exported for drivers)
+except ImportError:  # flat convention: src/ on sys.path, or run directly
+    from gan_v2 import matmul_backend  # noqa: E402  (re-exported for drivers)
 
 
 # ---------------------------------------------------------------------------
@@ -566,13 +573,13 @@ class GANv4:
                        "b": list(self.discriminator.fc.b)},
             },
         }
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(data, f)
         return path
 
     @classmethod
     def load_weights(cls, path):
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         if data.get("format") != "gan-v4-weights-v1":
             raise ValueError(f"{path}: unknown weights format "
@@ -741,3 +748,17 @@ class GANv4:
             if callback is not None:
                 callback(epoch, self)
         return self.d_losses, self.g_losses
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

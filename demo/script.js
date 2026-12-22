@@ -7,13 +7,19 @@
 'use strict';
 
 (function () {
-  // The network is trained once when the page loads (seed 42, the same
-  // seed as the Python version, so results match).
+  // The network is trained once when the page loads (seed 42, fixed, so
+  // the page loads the same network every time; the JS RNG differs from
+  // Python's, so the exact weights/loss differ from the Python run —
+  // both solve XOR 4/4).
   let trained = trainXOR(42);
+  trained.seed = 42;
   let net = trained.net;
 
   // Clicked points the user asked about: {x, y, prob, cls}
   const probes = [];
+  // Keyboard probe position (arrow keys move it, Enter/Space
+  // classifies) -- canvas keyboard access, 2026-12-21.
+  const keyProbe = { x: 0.5, y: 0.5 };
 
   const canvas = document.getElementById('board');
   const ctx = canvas.getContext('2d');
@@ -39,7 +45,7 @@
     const conf = Math.abs(prob - 0.5) * 2; // 0 (unsure) .. 1 (sure)
     const alpha = 0.08 + 0.45 * conf;
     return prob >= 0.5
-      ? `rgba(230, 126, 34, ${alpha})`   // orange
+      ? `rgba(199, 80, 0, ${alpha})`   // orange
       : `rgba(41, 128, 185, ${alpha})`;  // blue
   }
 
@@ -63,7 +69,7 @@
       const px = toPx(p.x), py = H - toPx(p.y);
       ctx.beginPath();
       ctx.arc(px, py, 11, 0, 2 * Math.PI);
-      ctx.fillStyle = p.cls === 1 ? '#e67e22' : '#2980b9';
+      ctx.fillStyle = p.cls === 1 ? '#c75000' : '#2980b9';
       ctx.fill();
       ctx.lineWidth = 2.5;
       ctx.strokeStyle = '#ffffff';
@@ -78,7 +84,7 @@
       const px = toPx(p.x), py = H - toPx(p.y);
       ctx.beginPath();
       ctx.arc(px, py, 6, 0, 2 * Math.PI);
-      ctx.fillStyle = p.cls === 1 ? '#e67e22' : '#2980b9';
+      ctx.fillStyle = p.cls === 1 ? '#c75000' : '#2980b9';
       ctx.fill();
       ctx.lineWidth = 2;
       ctx.strokeStyle = '#222222';
@@ -90,13 +96,41 @@
     ctx.clearRect(0, 0, W, H);
     drawBoundary();
     drawPoints();
+    // Keyboard probe crosshair (visible so keyboard users can see
+    // where Enter/Space will classify).
+    const kx = toPx(keyProbe.x), ky = H - toPx(keyProbe.y);
+    ctx.strokeStyle = '#111111';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(kx, ky, 10, 0, 2 * Math.PI);
+    ctx.moveTo(kx - 14, ky); ctx.lineTo(kx + 14, ky);
+    ctx.moveTo(kx, ky - 14); ctx.lineTo(kx, ky + 14);
+    ctx.stroke();
+  }
+
+  function classifyPoint(x, y) {
+    const prob = net.predict([x, y]);
+    const cls = prob >= 0.5 ? 1 : 0;
+    probes.push({ x, y, prob, cls });
+    resultEl.textContent =
+      `Point (${x.toFixed(2)}, ${y.toFixed(2)}) -> class ${cls} ` +
+      `(network output ${prob.toFixed(3)})`;
+    draw();
   }
 
   function showStatus() {
+    // Count parameters from the live network (W1 + b1 + W2 + b2) and
+    // the XOR total from XOR_POINTS, so the status cannot go stale
+    // if the architecture or point set ever changes.
+    const params = net.W1.reduce((s, row) => s + row.length, 0) +
+      net.b1.length + net.W2.length + 1;
     statusEl.textContent =
       `Trained on XOR: loss ${trained.loss.toFixed(6)} · ` +
-      `accuracy ${(trained.accuracy * 100).toFixed(0)}% (4/4) · ` +
-      `${trained.epochs} epochs · 17 parameters · seed 42`;
+      `accuracy ${(trained.accuracy * 100).toFixed(0)}% ` +
+      `(${Math.round(trained.accuracy * XOR_POINTS.length)}` +
+      `/${XOR_POINTS.length}) · ` +
+      `${trained.epochs} epochs · ${params} parameters · ` +
+      `seed ${trained.seed}`;
   }
 
   canvas.addEventListener('click', (event) => {
@@ -105,18 +139,39 @@
     const py = (event.clientY - rect.top) * (H / rect.height);
     const x = Math.min(1, Math.max(0, toVal(px)));
     const y = Math.min(1, Math.max(0, HI - (py / H) * (HI - LO)));
-    const prob = net.predict([x, y]);
-    const cls = prob >= 0.5 ? 1 : 0;
-    probes.push({ x, y, prob, cls });
-    resultEl.textContent =
-      `Point (${x.toFixed(2)}, ${y.toFixed(2)}) -> class ${cls} ` +
-      `(network output ${prob.toFixed(3)})`;
-    draw();
+    keyProbe.x = x; keyProbe.y = y;
+    classifyPoint(x, y);
+  });
+
+  // Keyboard access: canvas is focusable (tabindex=0 in the page);
+  // arrows move the probe (Shift = bigger step), Enter/Space
+  // classifies exactly like a click at that point.
+  canvas.addEventListener('keydown', (event) => {
+    const step = event.shiftKey ? 0.1 : 0.02;
+    let handled = true;
+    if (event.key === 'ArrowLeft') keyProbe.x -= step;
+    else if (event.key === 'ArrowRight') keyProbe.x += step;
+    else if (event.key === 'ArrowUp') keyProbe.y += step;
+    else if (event.key === 'ArrowDown') keyProbe.y -= step;
+    else if (event.key === 'Enter' || event.key === ' ') {
+      classifyPoint(keyProbe.x, keyProbe.y);
+    } else handled = false;
+    if (!handled) return;
+    event.preventDefault();
+    keyProbe.x = Math.min(1, Math.max(0, keyProbe.x));
+    keyProbe.y = Math.min(1, Math.max(0, keyProbe.y));
+    if (event.key.startsWith('Arrow')) {
+      resultEl.textContent =
+        `Probe at (${keyProbe.x.toFixed(2)}, ` +
+        `${keyProbe.y.toFixed(2)}) — Enter/Space to classify.`;
+      draw();
+    }
   });
 
   document.getElementById('retrain').addEventListener('click', () => {
     const seed = Math.floor(Math.random() * 100000);
     trained = trainXOR(seed);
+    trained.seed = seed;
     net = trained.net;
     probes.length = 0;
     resultEl.textContent =

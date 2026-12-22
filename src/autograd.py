@@ -3,13 +3,18 @@
 A ``Value`` wraps one scalar and records how it was computed, so
 ``backward()`` can run reverse-mode autodiff over the computation graph
 (topological sort, chain rule).  Built on top: a tiny 2-layer MLP that
-learns XOR to 100% — proof the engine trains.
+learns XOR to 100% at the ``train_xor`` defaults (hidden=4,
+epochs=400, lr=0.1, seed=0) — proof the engine trains. That 100%
+is conditional on those defaults: other seeds / epoch counts /
+learning rates are not claimed to reach it, and it was not
+re-verified by running training in the 2026-12-21 docstring audit.
 
 No numpy / torch / sklearn anywhere; only ``math`` and ``random``.
 """
 
 import math
 import random
+import sys
 
 
 class Value:
@@ -188,6 +193,9 @@ class Neuron:
         self.b = Value(rng.uniform(-1, 1))
 
     def __call__(self, x):
+        if len(x) != len(self.w):
+            raise ValueError(
+                f"Neuron: expected {len(self.w)} inputs, got {len(x)}")
         act = sum((wi * xi for wi, xi in zip(self.w, x)), self.b)
         return act.tanh()
 
@@ -232,7 +240,12 @@ XOR_Y = [-1, 1, 1, -1]  # tanh output: 0->-1, 1->+1
 
 
 def train_xor(hidden=4, epochs=400, lr=0.1, seed=0, verbose=False):
-    """Train the autograd MLP on XOR. Returns (model, final_loss, accuracy)."""
+    """Train the autograd MLP on XOR. Returns (model, final_loss, accuracy).
+
+    The module docstring's 100% XOR claim is for these defaults
+    (hidden=4, epochs=400, lr=0.1, seed=0); it is not a claim for
+    arbitrary seeds / epochs / learning rates.
+    """
     rng = random.Random(seed)
     model = MLP(2, hidden, rng)
     for epoch in range(epochs):
@@ -260,5 +273,16 @@ def xor_accuracy(model):
 
 
 if __name__ == "__main__":
+    _usage = ("\nUsage: python3 src/autograd.py"
+              "  # trains the tiny XOR MLP and prints loss/accuracy;"
+              " no arguments")
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        print(_usage)
+        raise SystemExit(0)
+    if sys.argv[1:]:
+        print(__doc__.strip(), file=sys.stderr)
+        print(_usage, file=sys.stderr)
+        raise SystemExit(2)
     model, loss, acc = train_xor(verbose=True)
     print(f"final loss={loss:.6f}  XOR accuracy={acc * 100:.0f}%")

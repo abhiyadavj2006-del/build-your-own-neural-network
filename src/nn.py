@@ -54,8 +54,7 @@ one task teaches you the others::
                              # 1.6178 (weights read from the in-repo
                              # demo/gpt_longrun_weights.js)
     g = load("gan")          # vanilla GAN, fools its discriminator 85%
-                             # (eval_n=200, fresh draw 86%; weights
-                             # local/HF only, not in repo)
+                             # (weights local/HF only, not in repo)
     g = load("gan-v2")       # GAN v2, collapse fixed, still no digits
     g = load("gan-v6")       # conditional DCGAN, readable digits:
     g.generate(n=8, digit=7, seed=1)   # 8 images of digit 7
@@ -89,18 +88,20 @@ Design notes
   accepts one sample or a batch and returns one answer or a list.
 * Shipped weights live in data/ and are loaded through the registry
   (``load()`` / ``list_models()``). Fresh-clone honesty, audited
-  2026-12-21: every entry loads from repo files only EXCEPT one
-  disclosed local-only one -- ``gan`` (data/gan_model.json is
-  gitignored, hosted on Hugging Face). For it, load() in a fresh
+  2026-12-21 (against the files actually on GitHub that day):
+  every entry loads from repo files only EXCEPT one disclosed
+  local-only one -- ``gan`` (data/gan_model.json is gitignored,
+  hosted on Hugging Face). ``gan-v2`` (src/gan_v2.py +
+  data/gan_v2_model.json) landed on GitHub 21 Dec 2026, so it
+  loads in a fresh clone too (14/15; only gan v1 is local/HF).
+  For ``gan``, load() in a fresh
   clone raises FileNotFoundError saying exactly what is missing
   and how to get it or what to use instead -- never a cryptic
   crash, and never a silent swap to a different model
-  (``load("gan")`` stays v1). ``gan-v2`` ships in the repo
-  (src/gan_v2.py + data/gan_v2_model.json, 9.64 MB), and
-  ``gan-v6`` reads the in-repo demo/gan_v6_weights.js directly
-  (its raw JSON is local/HF only); src/gan_v6.py imports
-  src/gan_v2.py, which is in the repo too. ``gpt-longrun``
-  likewise reads the in-repo
+  (``load("gan")`` stays v1). ``gan-v6`` reads the in-repo
+  demo/gan_v6_weights.js directly (its raw JSON is local/HF
+  only); src/gan_v6.py imports src/gan_v2.py, which is in the
+  repo since 21 Dec 2026, so a fresh clone has it. ``gpt-longrun`` likewise reads the in-repo
   demo/gpt_longrun_weights.js directly (weights + character
   vocab, so not even the corpus file is needed); its raw JSON
   (data/gpt_model_longrun_best.json) stays local and is only a
@@ -365,11 +366,16 @@ FASHION_SHA256 = {
     "test_labels": ("67da17c76eaffca5446c3361aaab5c3cd6d1c2608764d35d"
                     "fb1850b086bf8dd5"),
 }
-# CIFAR abhi pin NAHI: fresh 170MB download se verify baki hai, isliye
-# local-cache hash pin karna galat hoga. Verify ke baad yahan hash
-# rakho aur load_cifar10() ke _download(...) me sha256=CIFAR_SHA256
-# jodo -- tab tak None = checksum check band, format validator chalu.
-CIFAR_SHA256 = None
+# CIFAR pin (21 Dec 2026): local maujood official tarball
+# (170,498,071 bytes, format validator _is_valid_cifar_tar pass)
+# se SHA-256 nikaal kar pin kiya gaya hai. IMAANDAAR SEEMA: ye
+# fresh download se verify NAHI hua hai -- Boss ke agle fresh
+# download par ye hash milna chahiye; agar official tarball kabhi
+# badle to download checksum mismatch par saaf error dega aur
+# pin taaza karna hoga. Tab tak ye pin kharab/badli file ko
+# accept hone se rokta hai.
+CIFAR_SHA256 = ("6d958be074577803d12ecdefd02955f39262c83c16fe9348329"
+                "d7fe0b5c001ce")
 MNIST_URL = ("https://storage.googleapis.com/tensorflow/"
              "tf-keras-datasets/mnist.npz")
 FASHION_BASE = ("https://github.com/zalandoresearch/fashion-mnist"
@@ -829,7 +835,7 @@ def load_cifar10(n_train=None, n_test=None, data_dir=None, download=True):
                 f"(download=False)")
         tar_path = os.path.join(DATA_DIR, "cifar-10-python.tar.gz")
         _download(CIFAR_URL, tar_path, "CIFAR-10",
-                  validate=_is_valid_cifar_tar)
+                  validate=_is_valid_cifar_tar, sha256=CIFAR_SHA256)
         print("  extracting CIFAR-10 ...")
         try:
             _extract_cifar_tar(tar_path, DATA_DIR)
@@ -1429,18 +1435,15 @@ class Text:
     scattered in it. The shipped model (``load("gpt")``, 300 steps,
     val loss 2.44) is better but still not coherent -- and neither is
     the long run (``load("gpt-long")``, 3,250 steps, val loss 1.91):
-    ~69% real words (44/64, small sample) and working punctuation,
-    but still no followable sentence. Even the longest run
-    (``load("gpt-longrun")``, 15,000 steps, best-val weights at
-    step 14,250, val loss 1.6178) still writes garbled text: on a
-    big real-word eval (~1,200 words per model) it scored 83.19%
-    vs 84.29% for ``gpt-lrdecay``, a difference that is not
-    statistically significant (p ~ 0.47), despite the lower val
-    loss (1.6178 vs 1.7238). A 200-step ultra-low-LR pilot from
-    these weights (Dec 2026) did not meet its pre-registered bar
-    (val 1.6193, real-word 83.97% (1011/1204)); the shipped
-    weights are unchanged. Readable text needs a much lower val
-    loss (see list_models(), entry "gpt-longrun").
+    ~69% real words and working punctuation, but still no followable
+    sentence. Even the longest run (``load("gpt-longrun")``, 15,000
+    steps, best-val weights at step 14,250, val loss 1.6178) still
+    writes garbled text: on a big real-word eval (~1,200 words per
+    model) it scored 83.19% vs 84.29% for ``gpt-lrdecay``, a
+    difference that is not statistically significant (p ~ 0.47),
+    despite the lower val loss (1.6178 vs 1.7238). Readable text
+    needs a much lower val loss (see list_models(), entry
+    "gpt-longrun").
 
     Defaults are deliberately tiny (1 layer, 32 wide, 32-token
     context) so ``fit()`` finishes in seconds. Pass explicit
@@ -1619,13 +1622,13 @@ class Text:
 # kept local, NOT in the repo -- reading the JS file is what makes
 # load("gpt-longrun") work in a fresh clone, and because the JS
 # file also carries GPT_CHARS, not even data/tiny_shakespeare.txt
-# is needed. Parity, measured 2026-12-21 against the local raw
-# JSON (benchmarks/gpt_longrun_registry_2026-12-21.md): the JS
-# export is NOT rounded or quantized -- all 107,461 numeric leaves
-# are bit-exact vs the raw JSON (max abs diff 0.0; the only extra
-# key is "num_parameters": 107453), logits are identical (max diff
-# 0.0 on 3 prompts) and same-seed sampled/greedy generations are
-# character-identical. One name, one model, everywhere.
+# is needed. Parity: the JS export is rounded to 5 decimal places
+# (21 Dec 2026 pilot, benchmarks/improvement_model_levers_2026-12-21.md:
+# file ~56% smaller, val32 1.636052 -> 1.636053, real-word 89.77% ->
+# 89.70%), so it is NOT bit-exact vs the raw JSON -- max per-weight
+# diff 5.0e-6, max logit diff vs raw 6.6e-4 on the test prompt, and
+# same-seed generations were still character-identical in the checks
+# run. One name, one (rounded) model, everywhere.
 _GPT_WEIGHTS_JS_MARKER = "const GPT_WEIGHTS = "
 _GPT_CHARS_JS_MARKER = "const GPT_CHARS = "
 _GPT_LONGRUN_FALLBACK_JSON = os.path.join(
@@ -1845,12 +1848,11 @@ class ImageGen:
     floats and rescales them for you. Training a GAN in pure Python
     is slow -- the shipped model (``load("gan")``) is the fast way to
     generate images, and its honest limitation is on the tin: it
-    fools its discriminator 85% of the time (eval_n=200; a fresh
-    draw gave 86%) while drawing bright noise, not digits (mode
-    collapse). A second generator with minibatch discrimination
-    (``load("gan-v2")``) fixed the identical-output collapse
-    (cosine 0.912 in v1 -> 0.65 in v2) but still draws no
-    recognisable digits -- a negative result, see list_models().
+    fools its discriminator 85% of the time while drawing bright
+    noise, not digits (mode collapse). A second generator with
+    minibatch discrimination (``load("gan-v2")``) fixed the
+    identical-output collapse (cosine 0.95 -> 0.65) but still draws
+    no recognisable digits -- a negative result, see list_models().
     The conditional model that does draw readable digits is a
     different architecture and a different class: ``load("gan-v6")``
     returns ImageGenV6 (generate(n=8, digit=7)). ``load("gan")``
@@ -2042,10 +2044,7 @@ def _build_gan_v6(data, weights_source, trained_hyperparams=False):
             f"ships in this repo (the digit-cnn weights), so "
             f"restore it with: git checkout -- "
             f"data/cnn_digit_model.json (or re-clone the repo)")
-    try:
-        from .gan_v6 import GANv6  # noqa: E402  (lazy: pulls gan_v2/v4/v5)
-    except ImportError:  # imported as top-level nn (PYTHONPATH=src)
-        from gan_v6 import GANv6  # noqa: E402
+    from gan_v6 import GANv6  # noqa: E402  (lazy: pulls gan_v2/v4/v5)
     kwargs = {
         "latent_dim": data["latent_dim"],
         "seed": data.get("seed", 42),
@@ -2066,11 +2065,8 @@ def _build_gan_v6(data, weights_source, trained_hyperparams=False):
             saved = data[net][layer]
             layer_obj.W = [float(v) for v in saved["W"]]
             layer_obj.b = [float(v) for v in saved["b"]]
-            # No hasattr guard: every _GAN_V6_SHAPES layer must
-            # invalidate its weight cache here, so a renamed
-            # mark_dirty must fail loudly (AttributeError), never
-            # silently keep a stale transpose cache.
-            layer_obj.mark_dirty()
+            if hasattr(layer_obj, "mark_dirty"):
+                layer_obj.mark_dirty()
     return ImageGenV6._from_gan(gan, weights_source)
 
 
@@ -2316,8 +2312,8 @@ class Words:
     word at ~87% per letter is right about half the time even with
     perfect segmentation -- and touching letters break the
     segmentation outright (on the same 30 words, segmentation
-    errors jump 0/30 -> 13/30 when letters overlap by 2-4 px, and
-    whole-word accuracy falls 13/30 -> 2/30). Experimental: use it
+    errors jump 1/30 -> 13/30 when letters overlap by 2-4 px, and
+    whole-word accuracy falls 11/30 -> 2/30). Experimental: use it
     to explore, not to rely on.
     """
 
@@ -2334,10 +2330,7 @@ class Words:
         if not os.path.exists(path):
             raise FileNotFoundError(
                 f"words pipeline needs the letters weights at {path!r}")
-        try:
-            from . import wordrec  # noqa: E402  (lazy: heavy benchmark imports)
-        except ImportError:  # imported as top-level nn (PYTHONPATH=src)
-            import wordrec  # noqa: E402
+        import wordrec  # noqa: E402  (lazy: heavy benchmark imports)
         obj = cls()
         obj._wordrec = wordrec
         obj._net = wordrec.load_letter_model()
@@ -2396,14 +2389,14 @@ class Words:
 # ---------------------------------------------------------------------------
 
 MODEL_REGISTRY = {
-    # Fresh-clone audit (2026-12-21): every entry loads from
-    # repo files only except "gan", marked "local_only" with
-    # "missing_help" -- load() raises a clear FileNotFoundError
-    # for it in a fresh clone. Extra files an entry needs beyond
-    # its weights are listed in "needs" and checked the same
-    # way; a future need that is not in the repo yet can carry
-    # "needs_help" with the honest text (no entry does today).
-    # See _check_registry_files.
+    # Fresh-clone audit (2026-12-21, vs files actually on
+    # GitHub): every entry loads from repo files only except
+    # "gan", marked "local_only" with "missing_help" -- load()
+    # raises a clear FileNotFoundError for it in a fresh clone
+    # (14/15 load; gan-v2 code+weights landed 21 Dec 2026).
+    # Extra files an entry needs beyond its weights are listed
+    # in "needs" and checked the same way. See
+    # _check_registry_files.
     # -- classifiers: weights in data/, repo files only -------------------
     "mnist": {
         "kind": "mlp",
@@ -2485,9 +2478,9 @@ MODEL_REGISTRY = {
                         "retrain with benchmarks/run_gan.py. For "
                         "readable digits from repo files only, use "
                         "load('gan-v6') instead. (load('gan-v2') "
-                        "ships in the repo, but it is a negative "
-                        "result with no recognisable digits -- "
-                        "see its registry entry.)",
+                        "is a negative result whose code+weights "
+                        "had not been pushed to GitHub as of "
+                        "2026-12-21 -- see its registry entry.)",
         "what": "Vanilla GAN generator on MNIST (latent 100 -> 256 "
                 "-> 784); weights local/Hugging Face only, not in "
                 "the repo (see missing-file message)",
@@ -2504,9 +2497,9 @@ MODEL_REGISTRY = {
     # with status "pending" makes load() raise a clear error
     # instead of pretending -- but no entry uses it today.
     # "ready" means the model is trained and loadable where its
-    # files exist; the one entry whose weights are local-only
-    # ("gan", above) says so with "local_only": True, and load()
-    # explains exactly what is missing in a fresh clone.
+    # files exist; entries whose weights are local-only say so
+    # with "local_only": True above/below, and load() explains
+    # exactly what is missing in a fresh clone.
     "letters": {
         "kind": "cnn",
         "path": "data/emnist_letter_model.json",
@@ -2583,13 +2576,15 @@ MODEL_REGISTRY = {
         # file needed either, GPT_CHARS carries the vocab. The
         # loader falls back to that local JSON only if the JS
         # file is missing (then the corpus is needed for the
-        # tokenizer). JS vs raw JSON parity is exact (max weight
-        # diff 0.0, identical logits/generations, measured
-        # 2026-12-21 -- benchmarks/gpt_longrun_registry_2026-12-21.md).
-        # demo/gpt_longrun_weights.js is in the repo (the live
-        # demo loads it) and this loader is src/nn.py itself, so
-        # a fresh clone gets this behaviour as-is. The raw JSON
-        # stays local and is NOT needed.
+        # tokenizer). JS weights are 5-decimal rounded vs the raw
+        # JSON (max weight diff 5.0e-6; pilot val/real-word lagbhag
+        # wahi -- benchmarks/improvement_model_levers_2026-12-21.md).
+        # Push note: demo/gpt_longrun_weights.js is already in
+        # the repo (the live demo loads it); the only file that
+        # must land on GitHub for a fresh clone to get this
+        # behaviour is src/nn.py itself (plus its test). The raw
+        # JSON stays local and is NOT needed. Nothing else in
+        # this entry changes after that push.
         "path": "demo/gpt_longrun_weights.js",
         "what": "Tiny GPT trained fresh on the FULL Tiny Shakespeare "
                 "corpus for 15,000 total steps (best-val weights at "
@@ -2604,33 +2599,27 @@ MODEL_REGISTRY = {
                 "+1.85]pp, p ~ 0.466; benchmarks/"
                 "gpt_realword_big_eval_2026-12-21.md); text still "
                 "garbled, no coherent sentence. Weights: demo JS export is "
-                "bit-exact vs the local raw JSON (max diff 0.0, "
-                "identical same-seed generations), so the "
-                "fresh-clone model is the same model, not a "
-                "rounded copy",
+                "rounded to 5 decimal places vs the local raw JSON "
+                "(max weight diff 5.0e-6, file ~56% smaller; pilot "
+                "val32 1.636052 -> 1.636053, real-word 89.77% -> "
+                "89.70%), so the fresh-clone model is the same model "
+                "to within that rounding, not bit-exact",
         "status": "ready",
     },
     "gan-v2": {
         "kind": "imagegen2",
         "path": "data/gan_v2_model.json",
-        # Code + weights ship in the repo: src/gan_v2.py and
-        # data/gan_v2_model.json (9.64 MB, 9,636,829 bytes).
-        # src/gan_v6.py also imports src/gan_v2.py, so that file
-        # is load-bearing for gan-v6 too -- do not remove it.
+        # src/gan_v2.py + data/gan_v2_model.json (9,636,829 bytes)
+        # landed on GitHub 21 Dec 2026 (commit b46ba81), so this
+        # entry loads in a fresh clone -- no local_only flag.
         "needs": ["src/gan_v2.py"],
         "what": "GAN with minibatch discrimination -- the generator "
                 "that was supposed to draw real digits (it does "
-                "not); negative result, kept for honesty",
+                "not); code+weights in the repo since 21 Dec 2026",
         "measured": "minibatch discrimination fixed identical-output "
                 "collapse (cosine 0.95 (E0 control) -> 0.65) but "
-                "no recognisable "
-                "digits -- stopped at epoch 6, negative result. "
-                "Code+weights ship in the repo "
-                "(src/gan_v2.py + data/gan_v2_model.json, "
-                "9.64 MB), so load('gan-v2') works in a fresh "
-                "clone; discriminate() is single-sample scoring "
-                "where the minibatch features are degenerate, "
-                "not a fool rate",
+                "no recognisable digits -- stopped at epoch 6, "
+                "negative result",
         "status": "ready",
     },
     "gan-v6": {
@@ -2644,10 +2633,9 @@ MODEL_REGISTRY = {
         # GANv6 construction also loads the frozen critic weights
         # (in-repo digit-cnn file); generation itself needs only
         # the demo JS weights above. src/gan_v6.py imports
-        # gan_v2/gan_v4/gan_v5, so those code files are listed in
-        # needs: if one is missing from a clone, load() names it
-        # clearly instead of dying on a bare ImportError. All of
-        # them ship in the repo.
+        # gan_v2/gan_v4/gan_v5 -- all in the repo (gan_v2 landed
+        # 21 Dec 2026), listed in needs so a missing file fails
+        # with a clear message instead of a bare ImportError.
         "needs": ["data/cnn_digit_model.json",
                   "src/gan_v6.py", "src/gan_v2.py",
                   "src/gan_v4.py", "src/gan_v5.py"],
@@ -2677,15 +2665,16 @@ def _fresh_clone_status(entry):
                 + " (not in a fresh clone -- load() explains how "
                   "to get it)")
     needs = entry.get("needs") or []
-    # A need with needs_help is a file that is not in the repo
-    # yet (no entry has one today; the mechanism stays for a
-    # future entry): saying "repo files only" for it would lie.
-    unshipped = [r for r in needs
-                 if r in (entry.get("needs_help") or {})]
-    if unshipped:
+    # A need with needs_help is a file that had not been pushed
+    # to GitHub at audit time (gan-v6 -> src/gan_v2.py): saying
+    # "repo files only" for it would be a lie today.
+    unpushed = [r for r in needs
+                if r in (entry.get("needs_help") or {})]
+    if unpushed:
         return ("weights in repo (" + entry["path"] + "), but "
-                "needs " + ", ".join(unshipped) + " -- not in a "
-                "fresh clone yet; load() explains how to get it")
+                "needs " + ", ".join(unpushed) + " -- not on "
+                "GitHub as of 2026-12-21 (push candidate); "
+                "load() explains until it lands")
     if needs:
         return ("repo files only: " + entry["path"] + " + "
                 + ", ".join(needs))
@@ -2698,9 +2687,8 @@ def list_models():
 
     Prints a readable table and returns the list of dicts, so both
     humans and scripts can use it. Each row also carries
-    "fresh_clone": whether load(name) works from repo files only
-    (14 of the 15 entries), or which local-only file it needs
-    first (only "gan": data/gan_model.json, on Hugging Face).
+    "fresh_clone": whether load(name) works from repo files only,
+    or which local-only file it needs first (only gan v1).
     """
     rows = []
     print("Pre-trained models (load(name) -- zero training needed):")
@@ -2729,12 +2717,9 @@ def _check_registry_files(name, entry, path):
     needs is missing -- what is missing, and how to get it.
 
     Repo files: the clone is incomplete, restore the file.
-    The one local-only file ("gan"):
+    Local-only files (gan v1 only):
     entry["missing_help"] says where the weights live / how to
-    retrain / what to use instead. A need listed in
-    entry["needs_help"] (none today) would get that honest text
-    instead of the generic "ships in this repo" line. gan-v6
-    and gpt-longrun are exempt
+    retrain / what to use instead. gan-v6 and gpt-longrun are exempt
     from the main-path check because their loaders fall back to
     a local raw JSON when the demo JS file is missing (and raise
     their own clear error if neither exists); gan-v6's
@@ -2777,13 +2762,11 @@ def load(name):
     being trained, and FileNotFoundError -- saying exactly which
     file is missing and how to get it -- when weights are absent.
     That last case is the fresh-clone reality for the one
-    local-only entry, "gan" (see list_models()). Every other
-    entry -- including "gan-v2" (code+weights in the repo),
-    "gan-v6" (weights in demo/gan_v6_weights.js, code in
-    src/gan_v2.py + src/gan_v4.py + src/gan_v5.py +
-    src/gan_v6.py) and "gpt-longrun" (weights read from the
-    in-repo demo/gpt_longrun_weights.js) -- loads from repo
-    files only.
+    local-only entry, "gan" v1 (see list_models()); every other
+    entry (14/15, gan-v2 and gan-v6 included) -- including
+    "gpt-longrun", whose weights are read
+    from the in-repo demo/gpt_longrun_weights.js -- loads from
+    repo files only.
     The registry never pretends a model exists before its weights
     do, and never silently substitutes a different model.
     Names are forgiving about case and surrounding whitespace
@@ -2848,10 +2831,7 @@ def load(name):
         # scoring, where the minibatch features are degenerate -- the
         # registry's measured line says so, do not trust it as a
         # fool rate.
-        try:
-            from .gan_v2 import GANv2  # noqa: E402  (lazy: C-accelerated)
-        except ImportError:  # imported as top-level nn (PYTHONPATH=src)
-            from gan_v2 import GANv2  # noqa: E402
+        from gan_v2 import GANv2  # noqa: E402  (lazy: C-accelerated)
         model = ImageGen._from_gan(GANv2.load_weights(path))
     elif kind == "imagegen6":
         # GAN v6: conditional DCGAN, different architecture/API

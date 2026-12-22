@@ -1,77 +1,64 @@
 """Word example -- recognise a drawn word by segmenting it into
 letters and classifying each one.
 
-Run:  python3 examples/word_example.py
+Run:  python3 examples/word_example.py  (Windows: py/python examples/word_example.py)
 
-STATUS (2026-12-04): word recognition is experimental (Track 5)
-and the letters model is still training, so this demo runs the
-real pipeline on digits instead: two MNIST digit images are placed
-side by side into one wide "word" image, the image is split back
-into 28x28 cells, and each cell is classified with load("mnist-cnn").
+load("words") is the real word pipeline (experimental): it splits
+a word image into letters at the empty columns between strokes and
+reads each letter with the letter CNN. This example runs it on 3
+real word strips shipped in this repo as check vectors
+(tools/word_check_vectors.json -- built from held-out EMNIST
+Letters test images). No download needed.
 
-The code is the pipeline -- segment + classify each cell -- and it
-does not change when the letters model lands; only the classifier
-changes from load("mnist-cnn") to load("letters").
+Core (2 lines)::
 
-Core::
+    w = load("words")
+    w.predict(strip, width=151)    # -> "SPEAK" (hopefully)
 
-    cells = segment(word_image)          # split into 28x28 cells
-    model.predict(cells)                 # -> one label per cell
+Honest status: on 200 synthetic words built from held-out EMNIST
+test letters it gets 51.5% (103/200) of words fully right (87.6%
+of letters right) with the demo's pair-specialist wrapper,
+50.0% (100/200) / 87.4% with the main letter model alone --
+load("words") yahi main-model wala hai. Letter errors multiply, and
+touching letters break the segmentation outright -- experimental,
+use it to explore, not to rely on. The 3 strips below are check
+vectors, not a benchmark.
 """
 
+import json
 import os
 import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from nn import load, load_mnist  # noqa: E402
+from nn import load  # noqa: E402
 
-
-def make_word(images):
-    """Place 28x28 images side by side -> one wide image (list of
-    28 rows, each 28 * n pixels)."""
-    rows = []
-    for r in range(28):
-        row = []
-        for img in images:
-            row.extend(img[r * 28:(r + 1) * 28])
-        rows.append(row)
-    return rows
-
-
-def segment(word_rows):
-    """Split a wide image (list of 28 rows) back into 28x28 cells."""
-    width = len(word_rows[0])
-    n = width // 28
-    cells = []
-    for k in range(n):
-        cell = []
-        for r in range(28):
-            cell.extend(word_rows[r][k * 28:(k + 1) * 28])
-        cells.append(cell)
-    return cells
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def main():
-    _, _, Xte, yte = load_mnist(n_test=10)
-    # A two-"letter" word, built from real test digits.
-    word_images = [Xte[0], Xte[1]]
-    word = make_word(word_images)
-    print(f"Word image: {len(word[0])}x28 pixels, "
-          f"true letters: {yte[0]}{yte[1]}")
-    cells = segment(word)
-    print(f"Segmented into {len(cells)} cells of 28x28.")
+    if any(a in ("-h", "--help") for a in sys.argv[1:]):
+        print(__doc__.strip())
+        return 0
+    if sys.argv[1:]:
+        print(f"usage: python3 {sys.argv[0]}  (Windows: py/python {sys.argv[0]}; no arguments; "
+              f"got: {' '.join(sys.argv[1:])})", file=sys.stderr)
+        raise SystemExit(2)
+    w = load("words")
+    print("load('words'): segment + letter CNN "
+          "(experimental, ~50% of synthetic words fully right)")
 
-    model = load("mnist-cnn")
-    preds = model.predict(cells)
-    print(f"Classified: {''.join(str(p) for p in preds)} "
-          f"(true: {yte[0]}{yte[1]})")
+    path = os.path.join(REPO_ROOT, "tools", "word_check_vectors.json")
+    with open(path, encoding="utf-8") as f:
+        vectors = [v for v in json.load(f)["vectors"] if v.get("grid")]
+    for v in vectors:
+        pred = w.predict(v["grid"], width=v["width"])
+        mark = "ok  " if pred == v["word"] else "MISS"
+        print(f"  true {v['word']} -> predicted {pred}  [{mark}]")
     print()
-    print("Same pipeline with letters: segment the drawn word, "
-          "classify each cell with load('letters') -- pending until "
-          "the letters model lands (Track 4), then the word model "
-          "follows (Track 5).")
+    print("Browser me khud word draw karke dekho (Words mode, "
+          "experimental): https://abhiyadav.cv/demo/")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

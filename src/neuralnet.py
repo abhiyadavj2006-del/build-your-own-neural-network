@@ -37,8 +37,12 @@ import random
 
 def matmul(A, B):
     """Multiply matrix A (m x k) by matrix B (k x n) -> matrix (m x n)."""
+    if not A or not B or not A[0] or not B[0]:
+        raise ValueError("matmul: matrices must be non-empty")
     m, k = len(A), len(A[0])
     k2, n = len(B), len(B[0])
+    if any(len(row) != k for row in A) or any(len(row) != n for row in B):
+        raise ValueError("matmul: ragged matrix (rows differ in length)")
     if k != k2:
         raise ValueError(f"matmul: inner sizes differ ({k} != {k2})")
     out = [[0.0] * n for _ in range(m)]
@@ -56,11 +60,16 @@ def matmul(A, B):
 
 def transpose(A):
     """Transpose a matrix."""
+    if A and any(len(row) != len(A[0]) for row in A):
+        raise ValueError("transpose: ragged matrix (rows differ in length)")
     return [list(row) for row in zip(*A)]
 
 
 def matvec(M, v):
     """Multiply matrix M (m x n) by vector v (n) -> vector (m)."""
+    if M and any(len(row) != len(v) for row in M):
+        raise ValueError(
+            f"matvec: matrix expects {len(M[0])} inputs, got {len(v)}")
     return [sum(M[i][j] * v[j] for j in range(len(v))) for i in range(len(M))]
 
 
@@ -69,6 +78,12 @@ def vecmat(v, M):
 
     This is v^T . M, used to push a gradient back through a Dense layer.
     """
+    if not M:
+        raise ValueError("vecmat: matrix must be non-empty")
+    if len(v) != len(M):
+        raise ValueError(
+            f"vecmat: vector has {len(v)} entries, matrix has "
+            f"{len(M)} rows")
     n = len(M[0])
     return [sum(v[i] * M[i][j] for i in range(len(v))) for j in range(n)]
 
@@ -80,11 +95,17 @@ def outer(a, b):
 
 def vec_add(a, b):
     """Element-wise addition of two vectors."""
+    if len(a) != len(b):
+        raise ValueError(
+            f"vec_add: lengths differ ({len(a)} != {len(b)})")
     return [x + y for x, y in zip(a, b)]
 
 
 def vec_sub(a, b):
     """Element-wise subtraction of two vectors."""
+    if len(a) != len(b):
+        raise ValueError(
+            f"vec_sub: lengths differ ({len(a)} != {len(b)})")
     return [x - y for x, y in zip(a, b)]
 
 
@@ -130,8 +151,20 @@ def relu_deriv(a):
     return 1.0 if a > 0.0 else 0.0
 
 
+def linear(x):
+    """Identity: the output is the input. Used for regression outputs."""
+    return x
+
+
+def linear_deriv(a):
+    """d(linear)/dz is 1 everywhere."""
+    return 1.0
+
+
 def softmax(z):
     """Turns raw scores into probabilities that sum to 1 (multi-class out)."""
+    if not z:
+        raise ValueError("softmax: input must be non-empty")
     m = max(z)
     exps = [math.exp(v - m) for v in z]  # subtract max: avoids overflow
     total = sum(exps)
@@ -145,6 +178,7 @@ ACTIVATIONS = {
     "tanh": (tanh, tanh_deriv),
     "relu": (relu, relu_deriv),
     "softmax": (softmax, None),
+    "linear": (linear, linear_deriv),
 }
 
 
@@ -152,12 +186,16 @@ def apply_activation(values, name):
     """Apply an activation element-wise (softmax is applied as a whole)."""
     if name == "softmax":
         return softmax(values)
+    if name not in ACTIVATIONS:
+        raise ValueError(f"unknown activation: {name}")
     fn, _ = ACTIVATIONS[name]
     return [fn(v) for v in values]
 
 
 def apply_activation_deriv(outputs, name):
     """Derivative of an activation, evaluated at its outputs."""
+    if name not in ACTIVATIONS:
+        raise ValueError(f"unknown activation: {name}")
     _, deriv = ACTIVATIONS[name]
     if deriv is None:
         raise ValueError("softmax has no element-wise derivative; "
@@ -169,19 +207,31 @@ def apply_activation_deriv(outputs, name):
 # Losses
 # ---------------------------------------------------------------------------
 
+def _check_pair(pred, true, where):
+    if len(pred) != len(true):
+        raise ValueError(
+            f"{where}: pred has {len(pred)} entries, true has "
+            f"{len(true)} -- they must match")
+    if not true:
+        raise ValueError(f"{where}: pred/true must be non-empty")
+
+
 def mse_loss(pred, true):
     """Mean squared error: average of (pred - true)^2."""
+    _check_pair(pred, true, "mse_loss")
     return sum((p - t) ** 2 for p, t in zip(pred, true)) / len(true)
 
 
 def mse_grad(pred, true):
     """d(MSE)/d(pred): 2 * (pred - true) / n."""
+    _check_pair(pred, true, "mse_grad")
     n = len(true)
     return [2.0 * (p - t) / n for p, t in zip(pred, true)]
 
 
 def binary_cross_entropy(pred, true):
     """BCE for one binary output. pred must be a sigmoid probability."""
+    _check_pair(pred, true, "binary_cross_entropy")
     eps = 1e-15
     p = min(max(pred[0], eps), 1.0 - eps)
     y = true[0]
@@ -194,17 +244,20 @@ def binary_cross_entropy_grad(pred, true):
     The division by pred*(1-pred) from dL/d(pred) cancels exactly with
     the sigmoid derivative, which is why this pair is so convenient.
     """
+    _check_pair(pred, true, "binary_cross_entropy_grad")
     return [pred[0] - true[0]]
 
 
 def cross_entropy_loss(pred, true):
     """Cross-entropy for one-hot targets. pred must be softmax probs."""
+    _check_pair(pred, true, "cross_entropy_loss")
     eps = 1e-15
     return -sum(t * math.log(min(max(p, eps), 1.0)) for p, t in zip(pred, true))
 
 
 def cross_entropy_grad(pred, true):
     """d(CE)/dz for softmax + cross-entropy combined: pred - true."""
+    _check_pair(pred, true, "cross_entropy_grad")
     return [p - t for p, t in zip(pred, true)]
 
 
@@ -232,6 +285,13 @@ class Dense:
     """
 
     def __init__(self, in_size, out_size, rng, init="xavier"):
+        if (not isinstance(in_size, int) or isinstance(in_size, bool)
+                or not isinstance(out_size, int)
+                or isinstance(out_size, bool)
+                or in_size < 1 or out_size < 1):
+            raise ValueError(
+                f"Dense: in_size/out_size must be positive integers, "
+                f"got in_size={in_size!r} out_size={out_size!r}")
         self.in_size = in_size
         self.out_size = out_size
         if init == "he":  # good for ReLU: variance 2 / fan_in
@@ -311,6 +371,11 @@ class NeuralNetwork:
                  loss="bce", seed=42):
         if len(layer_sizes) < 2:
             raise ValueError("need at least input and output sizes")
+        if any(not isinstance(s, int) or isinstance(s, bool) or s < 1
+               for s in layer_sizes):
+            raise ValueError(
+                f"layer_sizes must be positive integers, "
+                f"got {list(layer_sizes)!r}")
         if loss not in LOSSES:
             raise ValueError(f"unknown loss: {loss}")
         if output == "softmax" and loss != "ce":
@@ -392,6 +457,21 @@ class NeuralNetwork:
         average losses. batch_size=None means full-batch.
         """
         n = len(X)
+        if n == 0:
+            raise ValueError("fit: X is empty -- nothing to train on")
+        if len(y) != n:
+            raise ValueError(
+                f"fit: X has {n} samples but y has {len(y)} -- "
+                "they must match")
+        if epochs < 0:
+            raise ValueError(f"fit: epochs must be >= 0, got {epochs}")
+        if lr < 0:
+            raise ValueError(
+                f"fit: lr must be >= 0, got {lr} (a negative lr "
+                "trains uphill, away from the answer)")
+        if batch_size is not None and batch_size < 1:
+            raise ValueError(
+                f"fit: batch_size must be >= 1, got {batch_size}")
         if batch_size is None or batch_size > n:
             batch_size = n
         history = []
@@ -419,6 +499,10 @@ class NeuralNetwork:
 
     def accuracy(self, X, y):
         """Fraction of samples predicted correctly (y = class labels)."""
+        if len(X) != len(y):
+            raise ValueError(
+                f"accuracy: X has {len(X)} samples but y has "
+                f"{len(y)} -- they must match")
         correct = sum(1 for x, t in zip(X, y) if self.predict(x) == t)
         return correct / len(y) if y else 0.0
 
@@ -437,3 +521,17 @@ class NeuralNetwork:
                     for l in self.layers if isinstance(l, Dense))
         lines.append(f"  Total trainable parameters: {total}")
         return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    import sys as _sys
+
+    _note = ("This is a library module: import it from your own code "
+             "instead of running it directly. Running it directly only "
+             "prints this help and does no training or file writing.")
+    if _sys.argv[1:] and _sys.argv[1:] not in (["-h"], ["--help"]):
+        print((__doc__ or "").strip(), file=_sys.stderr)
+        print("\n" + _note, file=_sys.stderr)
+        raise SystemExit(2)
+    print((__doc__ or "").strip())
+    print("\n" + _note)

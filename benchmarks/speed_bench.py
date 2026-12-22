@@ -223,7 +223,7 @@ def _matmul_chunk(task):
 def flat_matmul_parallel(af, bf, jobs):
     """Flat matmul split into `jobs` row-chunks across processes.
     Same arithmetic as flat_matmul, so the result is identical."""
-    from multiprocessing import Pool
+    from multiprocessing import Pool, TimeoutError as _PoolTimeout
     bt = flat_transpose(bf)
     m, k, n = af.rows, af.cols, bf.cols
     chunk = -(-m // jobs)
@@ -231,7 +231,17 @@ def flat_matmul_parallel(af, bf, jobs):
              for i0 in range(0, m, chunk)]
     out = [0.0] * (m * n)
     with Pool(jobs) as pool:
-        for i0, rows in pool.map(_matmul_chunk, tasks):
+        # Whole parallel hisse par 300s seema (measured parallel
+        # pace record me nahi hai; ye sirf hamesha-atka pakadne
+        # ke liye badi seema hai, sahi run kaatne ke liye nahi).
+        try:
+            results = pool.map_async(_matmul_chunk, tasks).get(300)
+        except _PoolTimeout:
+            raise SystemExit(
+                "parallel matmul 300s me poora nahi hua -- run "
+                "roka gaya (pool timeout, 21 Dec 2026); --jobs "
+                "bina chalao ya machine load check karo")
+        for i0, rows in results:
             out[i0 * n:i0 * n + len(rows)] = rows
     return FlatMatrix(out, m, n)
 
