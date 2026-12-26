@@ -1365,7 +1365,21 @@ build-your-own-neural-network/
   stay the long-run best-val ones; fresh-Adam re-warming is a
   confound, so this does not prove more steps could never help
   (`benchmarks/gpt_pilot_2026-12-21.md`,
-  `benchmarks/gpt_pilot2_2026-12-21.md`).
+  `benchmarks/gpt_pilot2_2026-12-21.md`). Three longer trainings
+  then ran in parallel (24–25 Dec 2026), each against a bar written
+  before it started, and all three missed it — literal verdict:
+  **NOT MET** (teeno): GPT +6,000 steps reached best val 1.6077
+  (bar ≤ 1.60) and real-word 92.46% at temp 0.6 + top-p 0.95
+  (bar ≥ 93.95%); GAN +10 epochs from v6 fell to independent
+  MLP 95.0% / CNN 94.3% (bar ≥ 97.0% / 96.2%) with strokes now too
+  thin instead of too thick, and no epoch snapshot 11–20 met the
+  bar either (epoch 17 has near-real stroke width but weaker digit
+  identity); Words G/Q class-weighted retraining lifted G
+  71.4% → 79.9% but dropped Q 74.0% → 58.6% and canvas accuracy
+  88.39% → 88.14%. So the shipped models stay as they were — GAN v6,
+  the GPT long-run best-val weights, the old letter/word wrapper —
+  and the new weights are kept local, not shipped
+  (`benchmarks/teeno_training_2026-12-24_summary.md`).
 - **CIFAR-10's loader needs NumPy importable** — only to unpickle
   the official batches (they store images as NumPy arrays). The
   arrays are converted to plain Python lists immediately, and no
