@@ -368,12 +368,12 @@ FASHION_SHA256 = {
 }
 # CIFAR pin (21 Dec 2026): local maujood official tarball
 # (170,498,071 bytes, format validator _is_valid_cifar_tar pass)
-# se SHA-256 nikaal kar pin kiya gaya hai. IMAANDAAR SEEMA: ye
-# fresh download se verify NAHI hua hai -- Boss ke agle fresh
-# download par ye hash milna chahiye; agar official tarball kabhi
-# badle to download checksum mismatch par saaf error dega aur
-# pin taaza karna hoga. Tab tak ye pin kharab/badli file ko
-# accept hone se rokta hai.
+# se SHA-256 nikaal kar pin kiya gaya hai. Fresh download se
+# verify ho gaya hai (26 Dec 2026): project ke apne _download
+# path se cs.toronto.edu se dobara download kiya gaya tarball
+# (170,498,071 bytes) is pin se exact match hua. Agar official
+# tarball kabhi badle to download checksum mismatch par saaf
+# error dega aur pin taaza karna hoga.
 CIFAR_SHA256 = ("6d958be074577803d12ecdefd02955f39262c83c16fe9348329"
                 "d7fe0b5c001ce")
 MNIST_URL = ("https://storage.googleapis.com/tensorflow/"

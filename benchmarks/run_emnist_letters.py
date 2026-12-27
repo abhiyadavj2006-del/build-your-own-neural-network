@@ -164,11 +164,12 @@ DEFAULTS = dict(train_n=N_TRAIN, test_n=N_TEST, epochs=3, lr=0.003,
 # (CRC se truncation/bit damage pakda jata hai), IDX magic/dims aur
 # official count/raw-size. Uske upar SHA-256 pin bhi hai
 # (EMNIST_SHA256, 21 Dec 2026): local maujood 4 .gz files (format
-# jaanch pass) se hash nikaal kar pin kiye gaye hain. IMAANDAAR
-# SEEMA: ye fresh download se verify NAHI hue hain -- Boss ke agle
-# fresh download par ye hash milne chahiye; agar mirror .gz ko
-# dobara pack kare (andar ka data wahi, gzip bytes alag) to
-# checksum mismatch par saaf error aayega aur pin taaza karna hoga.
+# jaanch pass) se hash nikaal kar pin kiye gaye hain. Fresh
+# download se verify ho gaye hain (26 Dec 2026): download_emnist()
+# se HF mirror se dobara download ki gayi chaaron files in pins
+# se exact match huin. Agar mirror .gz ko dobara pack kare (andar
+# ka data wahi, gzip bytes alag) to checksum mismatch par saaf
+# error aayega aur pin taaza karna hoga.
 EMNIST_SHA256 = {
     "emnist-letters-train-images-idx3-ubyte.gz":
         "6288f418a917e007bf5fddb823a2dc7a5c6a35031401b93292a539cb12bd881f",
