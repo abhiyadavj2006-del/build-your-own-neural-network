@@ -347,7 +347,7 @@ def _bilinear_grid(g, width, height, sx, sy):
 
 
 def segment_to_input(grid, width, height, x0, x1,
-                     threshold=10, ink_above=True):
+                     threshold=10, ink_above=True, dx=0, dy=0):
     """Segment columns [x0, x1] -> flat 196-vector the letter CNN eats.
 
     Finds the segment's ink bbox, fits it into a 20x20 box centred in
@@ -356,7 +356,10 @@ def segment_to_input(grid, width, height, x0, x1,
     For a single 28x28 letter image this equals
     downscale_14x14_3d(_to_uint8(canvas_transform(img, rng,
     jitter=False))) exactly (asserted in tests/test_words.py).
-    Returns None when the segment has no ink.
+    Returns None when the segment has no ink. dx/dy shift the
+    sampling centre by that many pixels in the normalised 28x28
+    frame (the 5-view TTA views); 0 is the centre view, identical
+    to before. Mirrors demo/word.js segmentToInput.
     """
     if len(grid) != width * height:
         raise ValueError(
@@ -393,9 +396,9 @@ def segment_to_input(grid, width, height, x0, x1,
                     max_y = r
     if max_y < 0:
         return None
-    bcx = (min_x + max_x) / 2.0
-    bcy = (min_y + max_y) / 2.0
     scale = 20.0 / max(max_x - min_x + 1, max_y - min_y + 1)
+    bcx = (min_x + max_x) / 2.0 + dx / scale
+    bcy = (min_y + max_y) / 2.0 + dy / scale
     out = [0.0] * 784
     for y in range(28):
         for x in range(28):
@@ -412,25 +415,49 @@ def segment_to_input(grid, width, height, x0, x1,
 # ---------------------------------------------------------------------------
 
 def recognize_word(net, grid, width, height, threshold=10,
-                   ink_above=True, merge_gap=1, min_width=2):
+                   ink_above=True, merge_gap=1, min_width=2,
+                   tta=True):
     """-> (word, letters, segments).
 
     word: the joined prediction ("" when nothing is found). letters: a
     list of (letter, confidence) per segment, in order. segments: the
     [(x0, x1), ...] column ranges the prediction came from.
+
+    tta=True (default, shipped 2026-12-29) averages each segment's
+    probs over 5 views -- centre + 1px shifts in the four directions
+    in the normalised 28x28 frame -- exactly like demo/word.js
+    recognizeWord. Measured paired on synthetic words with the
+    routed demo wrapper: 60.67% vs 57.33% centre-only and 60.33% vs
+    57.17% on a fresh-seed sample (benchmarks/pilot_grind_2026-12-28.md
+    Pilot 4 + confirmation). This Python path reads with the plain
+    letter net (no LI/GQ routed wrapper), so its absolute number
+    differs; the TTA mechanism is the same. tta=False gives the old
+    centre-only path.
     """
     ink = column_ink(grid, width, height, threshold, ink_above)
     segments = segment_columns(ink, merge_gap=merge_gap,
                                min_width=min_width)
+    views = ([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
+             if tta else [(0, 0)])
     letters = []
     for x0, x1 in segments:
-        vec = segment_to_input(grid, width, height, x0, x1,
-                               threshold, ink_above)
-        if vec is None:
+        avg = None
+        for dx, dy in views:
+            vec = segment_to_input(grid, width, height, x0, x1,
+                                   threshold, ink_above, dx, dy)
+            if vec is None:
+                avg = None
+                break
+            probs = net.forward(vec_to_3d(vec))
+            if avg is None:
+                avg = list(probs)
+            else:
+                for i in range(N_CLASSES):
+                    avg[i] += probs[i]
+        if avg is None:
             continue
-        probs = net.forward(vec_to_3d(vec))
-        best = max(range(N_CLASSES), key=lambda i: probs[i])
-        letters.append((LETTERS[best], probs[best]))
+        best = max(range(N_CLASSES), key=lambda i: avg[i])
+        letters.append((LETTERS[best], avg[best] / len(views)))
     return "".join(l for l, _ in letters), letters, segments
 
 

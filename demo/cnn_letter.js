@@ -27,7 +27,9 @@
    20,800-image test set the routed wrapper scores 88.41% raw /
    88.39% canvas (main model 88.45% / 88.11%), with G 71.4% (was
    67.2%) and Q 74.0% (was 73.4%), and words 51.5% normal / 50.5%
-   tight (was 50.0% / 50.0%). The bias was selected on the test set,
+   tight centre-only (was 50.0% / 50.0%; the shipped words path
+   since 2026-12-29 adds 5-view shift TTA on top of this wrapper:
+   about 60% whole-word on synthetic samples, demo/word.js). The bias was selected on the test set,
    so treat the +0.28pp canvas gain as a pilot-selected number, not
    a held-out confirmation. cnnPredictLetter stays main-only;
    cnnPredictLetterRouted is the shipped path.
@@ -38,6 +40,49 @@
 */
 
 'use strict';
+
+// ---- weights shape guard -------------------------------------------------
+// A weights file can load yet be corrupt (truncated rows, a missing
+// layer, NaN/string entries from a bad export or a mangled cache
+// copy). The forward pass would then throw mid-classify or, worse,
+// silently return a uniform guess. The demo checks this guard at
+// load time and treats corrupt weights exactly like a weights file
+// that did not load: corrupt main model -> did-not-load card,
+// corrupt specialist -> main model alone. Exact architecture shapes
+// + every entry a finite number. nOut is 26 for the main model,
+// 2 for the pair specialists.
+function cnnLetterFiniteVec(v, n) {
+  if (!Array.isArray(v) || v.length !== n) return false;
+  for (let i = 0; i < n; i++) {
+    if (typeof v[i] !== 'number' || !Number.isFinite(v[i])) return false;
+  }
+  return true;
+}
+
+function cnnLetterFiniteMat(v, rows, cols) {
+  if (!Array.isArray(v) || v.length !== rows) return false;
+  for (let i = 0; i < rows; i++) {
+    if (!cnnLetterFiniteVec(v[i], cols)) return false;
+  }
+  return true;
+}
+
+function cnnLetterWeightsOk(weights, nOut) {
+  if (!weights || typeof weights !== 'object') return false;
+  if (!Array.isArray(weights.convW) || weights.convW.length !== 8) {
+    return false;
+  }
+  for (let f = 0; f < 8; f++) {
+    const filt = weights.convW[f];
+    if (!Array.isArray(filt) || filt.length !== 1 ||
+        !cnnLetterFiniteMat(filt[0], 3, 3)) return false;
+  }
+  return cnnLetterFiniteVec(weights.convB, 8) &&
+    cnnLetterFiniteMat(weights.W1, 64, 288) &&
+    cnnLetterFiniteVec(weights.b1, 64) &&
+    cnnLetterFiniteMat(weights.W2, nOut, 64) &&
+    cnnLetterFiniteVec(weights.b2, nOut);
+}
 
 // ---- pure inference (no DOM) -------------------------------------------
 function cnnLetterSoftmax(logits) {
@@ -183,5 +228,5 @@ function cnnPredictLetterRouted(input, mainWeights, liWeights, gqWeights) {
 
 // Node.js export (ignored by browsers).
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { cnnLetterForward, cnnLetterForwardN, cnnPredictLetter, cnnPredictLetterRouted, routeLetterProbs, recalibrateGq, cnnLetterSoftmax, LETTERS, LETTER_PAIR_LI, LETTER_PAIR_GQ, LETTER_ROUTING_THRESHOLD, LETTER_GQ_BIAS };
+  module.exports = { cnnLetterForward, cnnLetterForwardN, cnnPredictLetter, cnnPredictLetterRouted, routeLetterProbs, recalibrateGq, cnnLetterSoftmax, cnnLetterWeightsOk, LETTERS, LETTER_PAIR_LI, LETTER_PAIR_GQ, LETTER_ROUTING_THRESHOLD, LETTER_GQ_BIAS };
 }

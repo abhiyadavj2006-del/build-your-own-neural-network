@@ -41,6 +41,22 @@
    touch, slant and overlap, and that failure mode is NOT measured
    here. The demo is honest about it: the info line calls word mode
    experimental.
+
+   Shipped 2026-12-29 (Boss decision): 5-view shift TTA. Each
+   segment's routed probs are averaged over centre + 1px shifts in
+   the four directions (in the normalised 28x28 frame; the pilot
+   measured 1 source pixel on 28-scale strips, where the fit scale
+   is ~1, so this is the same shift on the demo canvas too).
+   Measured paired on synthetic words, same strips/segments for
+   anchor and TTA (benchmarks/pilot_grind_2026-12-28.md Pilot 4 +
+   naye-seed confirmation): whole-word 60.67% (364/600) vs 57.33%
+   centre-only on one 300-word sample and 60.33% (362/600) vs
+   57.17% on a fresh-seed 300-word sample; both spacings improved
+   both times. The old 51.5%/50.5% numbers above are the
+   centre-only anchor on the older 200-word protocol -- kept as
+   the anchor record, not the shipped path's number. Cost: 5x
+   inference per segment, still cheap in JS. Caveats stay:
+   synthetic EMNIST words, touching real handwriting unmeasured.
 */
 
 'use strict';
@@ -63,6 +79,18 @@ const WORD_MODEL_INFO = {
   segmentationErrorsNormal: 1,
   segmentationErrorsTight: 2,
   meanWordLength: 4.77,
+  // 5-view shift TTA (shipped 2026-12-29), paired vs centre-only
+  // anchor on the same strips/segments, 300 synthetic words each
+  // (normal+tight combined = 600): pilot sample and fresh-seed
+  // confirmation. See header comment.
+  ttaViews: 5,
+  ttaWordAccuracyPilot: 0.6067,
+  ttaWordCorrectPilot: 364,
+  anchorWordCorrectPilot: 344,
+  ttaWordAccuracyFreshSeed: 0.6033,
+  ttaWordCorrectFreshSeed: 362,
+  anchorWordCorrectFreshSeed: 343,
+  ttaWordTotal: 600,
   source: 'Synthetic words from EMNIST Letters test images (held out from letter training); word list from data/tiny_shakespeare.txt',
 };
 
@@ -162,8 +190,10 @@ function toUint8(v) {
 // same bilinear resample as canvas_transform (jitter=False), then 2x2
 // mean-pools to 14x14 and divides by 255. Returns null when the
 // segment has no ink.
+// dx/dy: shift of the sampling centre in normalised 28x28-frame
+// pixels (TTA views); 0 = centre view, bit-identical to before.
 function segmentToInput(grid, width, height, x0, x1,
-                        threshold, inkAbove) {
+                        threshold, inkAbove, dx, dy) {
   // Ink-bright float grid (canvas ink is dark, so invert it).
   const g = new Array(width * height);
   for (let i = 0; i < grid.length; i++) {
@@ -190,9 +220,9 @@ function segmentToInput(grid, width, height, x0, x1,
     }
   }
   if (maxY < 0) return null;
-  const bcx = (minX + maxX) / 2.0;
-  const bcy = (minY + maxY) / 2.0;
   const scale = 20.0 / Math.max(maxX - minX + 1, maxY - minY + 1);
+  const bcx = (minX + maxX) / 2.0 + (dx || 0) / scale;
+  const bcy = (minY + maxY) / 2.0 + (dy || 0) / scale;
   const out = new Array(784);
   for (let y = 0; y < 28; y++) {
     for (let x = 0; x < 28; x++) {
@@ -220,12 +250,24 @@ function segmentToInput(grid, width, height, x0, x1,
 // Resolve the letter predictor: the browser loads cnn_letter.js as a
 // script tag (global cnnPredictLetter); node requires it. Prefer the
 // routed predictor (main model + pair specialists, GQ bias +0.75)
-// whenever the specialist weights are loaded; otherwise fall back
-// to the main model alone, so older checks keep passing unchanged.
+// whenever the specialist weights are loaded AND shape-valid -- a
+// corrupt specialist file (truncated rows, NaN entries) must fall
+// back to the main model alone, exactly like a specialist file that
+// did not load, never throw inside recognizeWord. Otherwise fall
+// back to the main model alone, so older checks keep passing
+// unchanged.
+function specialistsOk(validate) {
+  return typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
+    typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined' &&
+    typeof validate === 'function' &&
+    validate(LETTER_SPECIALIST_LI_WEIGHTS, 2) &&
+    validate(LETTER_SPECIALIST_GQ_WEIGHTS, 2);
+}
+
 function letterPredictor() {
   if (typeof cnnPredictLetterRouted !== 'undefined' &&
-      typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
-      typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined') {
+      specialistsOk(typeof cnnLetterWeightsOk !== 'undefined'
+        ? cnnLetterWeightsOk : null)) {
     return (vec, weights) => cnnPredictLetterRouted(
       vec, weights,
       LETTER_SPECIALIST_LI_WEIGHTS, LETTER_SPECIALIST_GQ_WEIGHTS);
@@ -234,8 +276,7 @@ function letterPredictor() {
   if (typeof require !== 'undefined') {
     const cnn = require('./cnn_letter.js');
     if (cnn.cnnPredictLetterRouted &&
-        typeof LETTER_SPECIALIST_LI_WEIGHTS !== 'undefined' &&
-        typeof LETTER_SPECIALIST_GQ_WEIGHTS !== 'undefined') {
+        specialistsOk(cnn.cnnLetterWeightsOk)) {
       return (vec, weights) => cnn.cnnPredictLetterRouted(
         vec, weights,
         LETTER_SPECIALIST_LI_WEIGHTS, LETTER_SPECIALIST_GQ_WEIGHTS);
@@ -260,12 +301,32 @@ function recognizeWord(grid, width, height, weights, opts) {
   const ink = columnInk(grid, width, height, threshold, inkAbove);
   const segments = segmentColumns(ink, mergeGap, minWidth);
   const letters = [];
+  // 5-view shift TTA (shipped 2026-12-29): centre + 1px shifts in
+  // the four directions, routed probs averaged. opts.tta === false
+  // gives the old centre-only path (parity checks use it).
+  const views = (o.tta === false)
+    ? [[0, 0]]
+    : [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
   for (const seg of segments) {
-    const vec = segmentToInput(grid, width, height, seg[0], seg[1],
-                               threshold, inkAbove);
-    if (vec === null) continue;
-    const r = predict(vec, weights);
-    letters.push({ letter: r.letter, confidence: r.confidence });
+    let avg = null;
+    for (const view of views) {
+      const vec = segmentToInput(grid, width, height, seg[0], seg[1],
+                                 threshold, inkAbove,
+                                 view[0], view[1]);
+      if (vec === null) { avg = null; break; }
+      const r = predict(vec, weights);
+      if (avg === null) avg = r.probs.slice();
+      else for (let i = 0; i < avg.length; i++) avg[i] += r.probs[i];
+    }
+    if (avg === null) continue;
+    let best = 0;
+    for (let i = 1; i < avg.length; i++) {
+      if (avg[i] > avg[best]) best = i;
+    }
+    letters.push({
+      letter: String.fromCharCode(65 + best),
+      confidence: avg[best] / views.length,
+    });
   }
   return {
     word: letters.map((l) => l.letter).join(''),

@@ -117,8 +117,12 @@ wrapper (GQ bias +0.75, Dec 2026) it scores 88.41% raw /
 set, so the canvas gain is pilot-selected, not held-out-confirmed).
 Switch to <b>Words</b>
 and it splits your drawing into letters at the gaps between strokes
-and reads the whole word — experimental: on 200 synthetic test words
-it gets 51.5% fully right (103/200; main letter model alone 50.0%, 100/200), because letter errors multiply.</p>
+and reads the whole word — experimental: with 5-view shift TTA
+(each letter read at centre + 1px shifts, probs averaged; shipped
+2026-12-29) it gets about 60% fully right on synthetic test words
+(60.67% and 60.33% on two 300-word samples, vs 57.33%/57.17%
+centre-only on the same words; the older centre-only protocol
+measured 51.5%, 103/200), because letter errors multiply.</p>
 <p role="group" aria-label="Drawing mode">
   <button id="digit-mode-btn" type="button" aria-pressed="true">Digits (0–9)</button>
   <button id="letter-mode-btn" type="button" aria-pressed="false">Letters (A–Z)</button>
@@ -155,8 +159,10 @@ few-pixel shifts and stroke variations of real handwriting. In
 letters at the empty columns between strokes, each letter is
 normalised the same way and read by the letter CNN, and the letters
 are joined into a word — leave a clear gap between letters, and
-expect about half of words to come out fully right: on 200 synthetic
-test words it reads 51.5% fully correct (103/200; main letter model alone 50.0%, 100/200) and 87.6% of letters right (833/951),
+expect about three in five words to come out fully right: with
+5-view shift TTA it reads 60.67% / 60.33% fully correct on two
+300-word synthetic samples (364/600 and 362/600 counting both
+spacings, vs 57.33% / 57.17% centre-only on the same words),
 and real handwriting (touching, slanted letters) is harder than the
 synthetic test, not easier. If a model file fails to load (or loads
 corrupt — the page shape-checks every weights file), the card
@@ -170,17 +176,20 @@ models.</p>
 <h2 id="more-demos">More demos</h2>
 <p><a href="#xor">XOR visualizer ↑</a> — click the canvas: a tiny 2 → 4 → 1 network, trained from scratch in plain JavaScript, classifies every point live. Retrain with a new seed and watch a different network solve the same problem.</p>
 
-<p><a href="#digit">Digits, Letters &amp; Words ↑</a> — draw a digit (0–9), a letter (A–Z), or a whole word and a small CNN reads it live. Digits (demo CNN; separate benchmark CNN 98.17%, MLP 96.31%): 96.87% raw / 97.02% canvas on the full 10,000-image MNIST test set, 5/5 on hand-drawn digits in a live browser test. Letters: 88.41% raw / 88.39% canvas on the full 20,800-image EMNIST Letters test set (pair-specialist wrapper, GQ bias +0.75; main model alone 88.45% / 88.11%, and the +0.75 bias was picked on this test set — pilot-selected, not held-out-confirmed). Words is experimental: 51.5% fully right (103/200; main letter model alone 50.0%, 100/200) on 200 synthetic test words, and touching letters break it.</p>
+<p><a href="#digit">Digits, Letters &amp; Words ↑</a> — draw a digit (0–9), a letter (A–Z), or a whole word and a small CNN reads it live. Digits (demo CNN; separate benchmark CNN 98.17%, MLP 96.31%): 96.87% raw / 97.02% canvas on the full 10,000-image MNIST test set, 5/5 on hand-drawn digits in a live browser test. Letters: 88.41% raw / 88.39% canvas on the full 20,800-image EMNIST Letters test set (pair-specialist wrapper, GQ bias +0.75; main model alone 88.45% / 88.11%, and the +0.75 bias was picked on this test set — pilot-selected, not held-out-confirmed). Words is experimental: about 60% fully right with 5-view shift TTA (60.67% / 60.33% on two 300-word synthetic samples vs 57.33% / 57.17% centre-only), and touching letters break it.</p>
 
 <p><a href="gpt.html">Tiny GPT demo →</a> — a 107k-parameter Transformer trained from scratch that generates text in your browser. Honest status: a fresh model on the full Tiny Shakespeare corpus, 15,000 total steps, best val loss 1.6178 at step 14,250 (down from 1.7238 for the previous 5,250-step excerpt model); big-sample real-word fraction 83.19% vs 84.29% before (~1,200 words each, difference not statistically significant), and the text is still garbled with no coherent sentences — the page says so.</p>
 
-<p><a href="gan.html">GAN v6 demo →</a> — pick a digit and the
+<p><a href="gan.html">GAN soup demo →</a> — pick a digit and the
 conditional DCGAN from <code>src/gan_v6.py</code> draws it live in
-your browser (weights ship with the page). Trained on the full
-60,000-image MNIST set with per-class feature matching: samples are
-readable digits, thicker and noisier than real MNIST — recognised
-99.0% by the training critic, 97.0% (MLP) / 96.2% (CNN) by independent classifiers.
-The discriminator collapsed in training; the page says so.</p>
+your browser (weights ship with the page). The page now runs a
+weight average ("soup": 0.5 &times; v6 + 0.5 &times; a later
+epoch-17 snapshot, no new training): samples are readable digits,
+thicker and noisier than real MNIST — recognised 97.5% (MLP) /
+96.5% (CNN) by independent classifiers on 1,000 fresh samples, vs
+97.0% / 96.2% for plain v6 (small margins; v6 weights remain in
+the repo as fallback). The discriminator collapsed in training;
+the page says so.</p>
 
 <p><b>Prefer Python?</b> Every demo above has a 3-line Python twin:
 <code>python3 quickstart.py</code> runs XOR + MNIST + GPT in ~45&nbsp;seconds
@@ -206,11 +215,12 @@ load("mnist")</code> (the MLP, 96.31% — not the demo CNN above; <code>load("di
 <script src="letter_weights.js?v=2"></script>
 <script src="letter_specialist_li_weights.js?v=1"></script>
 <script src="letter_specialist_gq_weights.js?v=2"></script>
-<script src="cnn_letter.js?v=2"></script>
-<script src="word.js?v=2"></script>
+<script src="cnn_letter.js?v=3"></script>
+<script src="word.js?v=3"></script>
 <!-- Every script on this page is version-pinned (digit.js ?v=10;
-     cnn_digit.js, cnn_letter.js and word.js ?v=2 since the
-     corrupt-weights guards; script.js ?v=3 and digit.js ?v=10
+     cnn_digit.js and cnn_letter.js ?v=2 since the
+     corrupt-weights guards; word.js ?v=3 since the 2026-12-29
+     5-view TTA ship; script.js ?v=3 and digit.js ?v=10
      since the 2026-12-21 keyboard-canvas access fix
      (script.js ?v=2 was the orange-contrast fix); nn.js and the other weights
      files ?v=1, letter_weights.js and

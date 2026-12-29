@@ -21,9 +21,10 @@
  * match the Python model to within float rounding (verified by
  * tests/test_demo_gan.py via tools/gan_demo_check.js).
  *
- * The weights ship in this repo as demo/gan_v6_weights.js
- * (exported from data/gan_v6_full_model.json by
- * tools/export_gan_v6_weights.py, floats rounded to 6 decimals)
+ * The demo weights ship in this repo as
+ * demo/gan_soup_weights.js (the 0.5*v6 + 0.5*ep17 average,
+ * exported by tools/export_gan_soup_weights.py, floats rounded
+ * to 6 decimals; plain v6 remains in demo/gan_v6_weights.js)
  * and are passed to loadWeights() here. No libraries, no
  * WebAssembly, no build step.
  *
@@ -117,7 +118,7 @@
   // -- weights -------------------------------------------------------------
   // data: a parsed gan-v6-weights-v1 object (the format written by
   // GANv6.save_weights in src/gan_v6.py, and shipped to the browser
-  // as GAN_V6_WEIGHTS in demo/gan_v6_weights.js). Validates the
+  // as GAN_SOUP_WEIGHTS in demo/gan_soup_weights.js). Validates the
   // format tag and every layer shape; returns a compact model.
   function loadWeights(data) {
     if (!data || data.format !== "gan-v6-weights-v1") {
@@ -125,12 +126,38 @@
         JSON.stringify(data && data.format));
     }
     var latent = data.latent_dim, nClasses = data.n_classes;
+    // Corrupt-shape guard: the header fields drive every expected
+    // length below, so a mangled latent_dim / n_classes / alpha
+    // must fail here with a clear message (the page turns any
+    // loadWeights throw into its did-not-load status), not load a
+    // model that generates NaN pixels. n_classes is fixed at 10:
+    // the page picker asks for digits 0..9.
+    if (!Number.isInteger(latent) || latent <= 0 ||
+        nClasses !== 10 ||
+        (data.alpha !== undefined &&
+         (typeof data.alpha !== "number" ||
+          !Number.isFinite(data.alpha)))) {
+      throw new Error("gan.js: corrupt weights header " +
+        "(latent_dim " + JSON.stringify(latent) + ", n_classes " +
+        JSON.stringify(nClasses) + ", alpha " +
+        JSON.stringify(data.alpha) + ")");
+    }
+    function finiteVec(v, n) {
+      if (!Array.isArray(v) || v.length !== n) return false;
+      for (var i = 0; i < n; i++) {
+        if (typeof v[i] !== "number" || !Number.isFinite(v[i])) {
+          return false;
+        }
+      }
+      return true;
+    }
     function layer(net, name, wLen, bLen) {
-      var saved = data[net][name];
-      if (!saved || saved.W.length !== wLen || saved.b.length !== bLen) {
+      var saved = data[net] && data[net][name];
+      if (!saved || !finiteVec(saved.W, wLen) ||
+          !finiteVec(saved.b, bLen)) {
         throw new Error("gan.js: " + net + "." + name + " shape mismatch " +
-          "(stored W " + (saved && saved.W.length) + " b " +
-          (saved && saved.b.length) + ", expected W " + wLen +
+          "(stored W " + (saved && saved.W && saved.W.length) + " b " +
+          (saved && saved.b && saved.b.length) + ", expected W " + wLen +
           " b " + bLen + ")");
       }
       return { W: saved.W, b: saved.b };

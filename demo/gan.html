@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GAN v6 — generate digits (from scratch)</title>
+<title>GAN soup (v6 + ep17 average) — generate digits (from scratch)</title>
 <meta name="description" content="Pick a digit and a conditional DCGAN trained from scratch in pure Python on the full 60,000-image MNIST set generates ten fresh samples live in your browser. Samples are readable digits, but thicker and noisier than real MNIST.">
 <link rel="canonical" href="https://abhiyadav.cv/demo/gan.html">
 <meta property="og:type" content="website">
-<meta property="og:title" content="GAN v6 — generate digits (from scratch)">
+<meta property="og:title" content="GAN soup (v6 + ep17 average) — generate digits (from scratch)">
 <meta property="og:description" content="Pick a digit and a conditional DCGAN trained from scratch in pure Python on the full 60,000-image MNIST set generates ten fresh samples live in your browser. Samples are readable digits, but thicker and noisier than real MNIST.">
 <meta property="og:url" content="https://abhiyadav.cv/demo/gan.html">
 <meta name="twitter:card" content="summary">
@@ -54,7 +54,7 @@
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <header>
-<h1>GAN v6 — generate digits</h1>
+<h1>GAN soup — generate digits</h1>
 <p>A conditional DCGAN, trained from scratch in pure Python (no
 NumPy, no PyTorch) on the <b>full 60,000-image MNIST</b> training set
 — now generating live in your browser. Pick a digit and the
@@ -69,20 +69,32 @@ vector of real images of the target digit inside a frozen,
 pretrained digit CNN. That 64-dimensional target is what taught
 it digit identity.</p>
 
+<p>This page now runs a <b>weight average ("model soup")</b>:
+0.5 &times; the v6 weights + 0.5 &times; an epoch-17 snapshot of a
+later continuation training. No new training produced it — the two
+weight files were simply averaged, then measured against a bar
+written before the eval
+(<code>benchmarks/gan_soup_pilot_2026-12-28.md</code>). The plain v6
+weights remain in the repo (<code>demo/gan_v6_weights.js</code>) as
+the record/fallback.</p>
+
 </header>
 <main id="main" tabindex="-1">
 <p class="honest"><b>Honest numbers — read this first:</b> the
 samples are <b>readable digits, but thicker and noisier than real
-MNIST</b> — not clean MNIST. Asked-for digit recognised:
-<b>198/200 = 99.0%</b> by the frozen CNN used in training (that
-number flatters it — the same network taught and examined), and
-<b>97.0% (MLP) / 96.2% (CNN)</b> on 1,000 fresh samples by two
-independent classifiers that played no part in training. The
-discriminator, meanwhile, <b>collapsed</b>: it scores real and
-generated images alike (P(real) &asymp; 0.45 for both), so the D
-score under each sample tells you almost nothing — the digit
-identity came from feature matching, not from fooling D. This
-page shows the generator's real outputs, exactly as they are.</p>
+MNIST</b> — not clean MNIST. Asked-for digit recognised on 1,000
+fresh samples by two independent classifiers that played no part in
+training: <b>97.5% (MLP) / 96.5% (CNN)</b> for this soup, vs
+97.0% / 96.2% for plain v6, with stroke closer to real MNIST
+(ink gap +0.0062 vs +0.0113, stroke gap +0.0583 vs +0.0836). The
+margins are small — a few points on 1,000 samples — so this is
+"measured slightly better on two seeds", not a pakka-behtar claim.
+(The 99.0% figure sometimes quoted belongs to v6 measured by its
+own training critic, which flatters it; it is not claimed for the
+soup.) The discriminator <b>collapsed</b> in v6 training: it scores
+real and generated images alike (P(real) &asymp; 0.45 for both), so
+the D score under each sample tells you almost nothing — digit
+identity came from feature matching, not from fooling D.</p>
 
 <p id="status" aria-live="polite">Loading weights…</p>
 
@@ -111,9 +123,10 @@ with zero lost work). Feature-matching loss fell
 discriminator never learned to separate them. Per-digit
 recognition (training critic): every digit 95–100%, weakest 5
 and 9. Weights ship with this page
-(<code>demo/gan_v6_weights.js</code>, exported from
-<code>data/gan_v6_full_model.json</code> — a local file, not in a
-fresh clone; this page loads the JS weights named here); the earlier v1/v2 GAN
+(<code>demo/gan_soup_weights.js</code>, exported by
+<code>tools/export_gan_soup_weights.py</code> from the local v6 and
+ep17 weight files, which are not in a fresh clone; this page loads
+the JS weights named here); the earlier v1/v2 GAN
 weights are on
 <a href="https://huggingface.co/Abhi-yadav1/gan-mnist">Hugging Face</a>.
 Pixel scale: generator output is in [&minus;1, 1] (tanh range),
@@ -142,8 +155,8 @@ the repository README.</p>
 
 <!-- Version-pinned like index.html: bump ?v= whenever the file
      changes, so a cached stale copy can never run after a push. -->
-<script src="gan_v6_weights.js?v=1"></script>
-<script src="gan.js?v=3"></script>
+<script src="gan_soup_weights.js?v=1"></script>
+<script src="gan.js?v=4"></script>
 <script>
 (function () {
   "use strict";
@@ -265,19 +278,19 @@ the repository README.</p>
   }
 
   buildPicker();
-  if (typeof GAN_V6_WEIGHTS === "undefined") {
-    loadFailed("Could not load gan_v6_weights.js (the model " +
+  if (typeof GAN_SOUP_WEIGHTS === "undefined") {
+    loadFailed("Could not load gan_soup_weights.js (the model " +
       "weights), so generation is unavailable.");
   } else if (typeof GANJS === "undefined") {
     loadFailed("Could not load gan.js (the generator code), so " +
       "generation is unavailable.");
   } else {
     try {
-      model = GANJS.loadWeights(GAN_V6_WEIGHTS);
+      model = GANJS.loadWeights(GAN_SOUP_WEIGHTS);
       ready();
     } catch (e) {
       loadFailed("Could not load the weights " +
-        "(gan_v6_weights.js): " + e.message +
+        "(gan_soup_weights.js): " + e.message +
         " Generation is unavailable.");
     }
   }
