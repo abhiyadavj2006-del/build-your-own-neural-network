@@ -74,6 +74,21 @@ if (typeof document !== 'undefined') {
     // a live region does not queue stale guesses while drawing).
     // May be absent in node/fake-DOM harnesses -- always guarded.
     const announceEl = document.getElementById('digit-announce');
+    let announceTimer = null;
+    function announce(text) {
+      if (!announceEl) return;
+      // Clear-then-set (on a tick) so a repeated identical guess
+      // is announced again instead of looking like no change.
+      // The timer is cancellable: Clear must not let a pending
+      // announcement resurrect a stale guess (found 29 Dec 2026
+      // in a real-browser click test).
+      if (announceTimer) clearTimeout(announceTimer);
+      announceEl.textContent = '';
+      announceTimer = setTimeout(() => {
+        announceEl.textContent = text;
+        announceTimer = null;
+      }, 50);
+    }
     // Keyboard pen (2026-12-21): overlay ring + status line; both
     // may be absent in node/fake-DOM harnesses -- always guarded.
     const keyCursorEl = document.getElementById('digit-key-cursor');
@@ -224,13 +239,7 @@ if (typeof document !== 'undefined') {
       drawing = false;
       activePointerId = null;
       classify();
-      if (announceEl) {
-        // Clear-then-set (on a tick) so a repeated identical guess
-        // is announced again instead of looking like no change.
-        const text = resultEl.textContent;
-        announceEl.textContent = '';
-        setTimeout(() => { announceEl.textContent = text; }, 50);
-      }
+      announce(resultEl.textContent);
     }
 
     // Downscale the drawing to the 196-vector the network was trained on.
@@ -457,6 +466,8 @@ if (typeof document !== 'undefined') {
       hasInk = false;
       resultEl.textContent = promptText();
       topEl.innerHTML = '';
+      if (announceTimer) { clearTimeout(announceTimer); announceTimer = null; }
+      if (announceEl) announceEl.textContent = '';
     }
 
     canvas.addEventListener('pointerdown', startStroke);
@@ -488,11 +499,7 @@ if (typeof document !== 'undefined') {
     }
     function announceGuess() {
       classify();
-      if (announceEl) {
-        const text = resultEl.textContent;
-        announceEl.textContent = '';
-        setTimeout(() => { announceEl.textContent = text; }, 50);
-      }
+      announce(resultEl.textContent);
     }
     canvas.addEventListener('keydown', (event) => {
       const step = event.shiftKey ? 24 : 8;
